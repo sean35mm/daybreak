@@ -1,6 +1,17 @@
 import React, { useRef, useState } from 'react'
 import { ArrowRight, Check, Download, Upload } from 'lucide-react'
-import { challenges, clock, dayLabel, habits, localDate, parseBackup, score } from './reset'
+import {
+  challenges,
+  clock,
+  dayLabel,
+  habits,
+  listHabits,
+  localDate,
+  missed,
+  pad,
+  parseBackup,
+  score,
+} from './reset'
 
 function fieldFor(record, patch) {
   return (key, label, type = 'text', placeholder = '') => {
@@ -41,6 +52,68 @@ function MealGuide() {
         out? Look for protein and a vegetable side. If a meal goes off plan, start again at the next one.
       </p>
     </details>
+  )
+}
+
+function ReasonOrExcuse() {
+  return (
+    <div className="hint">
+      <strong>Sick, hurt or run down?</strong> That’s a reason. Adjust the plan: walk or stretch, and see a
+      doctor if you need one.
+      <br />
+      <strong>Busy, tired or not feeling it?</strong> That’s an excuse. Do it anyway.
+    </div>
+  )
+}
+
+export function Recovery({ i, day, patch, visit, excuses }) {
+  const field = fieldFor(day, patch)
+  const misses = missed(day)
+  return (
+    <>
+      <p>
+        {misses.length ? `You missed ${listHabits(misses)} on Day ${i + 1}. ` : ''}One miss doesn’t erase the
+        work. Leave the box empty, change one thing and get back to it today.
+      </p>
+      {field('cause', 'What got in the way?', 'note', 'The plan, the schedule or an excuse?')}
+      {field('fix', 'What one thing will I change?', 'note', 'Lay out my gear the night before')}
+      <ReasonOrExcuse />
+      <div className="actions">
+        <button className="subtle" onClick={excuses}>
+          Excuses
+        </button>
+        <button className="subtle" onClick={visit}>
+          Fix Day {i + 1} log
+        </button>
+      </div>
+    </>
+  )
+}
+
+const excuses = [
+  ['I don’t have time.', 'A short workout still counts. Do twenty minutes and get on with your day.'],
+  ['I’m too tired today.', 'Tired is a feeling. Go lighter, but go.'],
+  ['I’ll start again tomorrow.', 'One bad choice doesn’t ruin the day. Make the next one a good one.'],
+]
+
+export function Excuses({ plan, change }) {
+  const field = fieldFor(plan, change)
+  return (
+    <>
+      <p>An excuse can sound like a good point. Spot it, answer it, then change how you do it, not whether.</p>
+      <dl className="excuses">
+        {excuses.map(([excuse, answer]) => (
+          <div key={excuse}>
+            <dt>“{excuse}”</dt>
+            <dd>{answer}</dd>
+          </div>
+        ))}
+      </dl>
+      {plan.backup && <div className="hint">Your backup workout: {plan.backup}</div>}
+      <ReasonOrExcuse />
+      {field('excuse', 'The excuse I use most', 'note', 'Write it before it shows up')}
+      {field('response', 'My answer to it', 'note')}
+    </>
   )
 }
 
@@ -199,6 +272,86 @@ export function ChallengeLog({ i, start, week, patch }) {
   )
 }
 
+const minutesOf = (time) => time.split(':').reduce((hours, minutes) => hours * 60 + Number(minutes), 0)
+
+// Points are [day index, value, habit checked]. `scale` turns a value into a height from 0 to 1.
+function Chart({ type, label, points, target, scale }) {
+  return (
+    <>
+      <div className={`chart ${type}`} role="img" aria-label={label}>
+        <hr style={{ '--y': scale(target) }} />
+        {points.map(([i, value, checked]) => (
+          <i key={i} className={checked ? 'earned' : ''} style={{ '--x': i, '--y': scale(value) }} />
+        ))}
+      </div>
+      <div className="between axis" aria-hidden="true">
+        <span>Day 1</span>
+        <span>Day 31</span>
+      </div>
+    </>
+  )
+}
+
+function Trends({ plan, days, current }) {
+  // Workouts can be planned ahead, so only days that have arrived count.
+  const logged = days.slice(0, Math.max(0, current + 1))
+  const wakes = logged.flatMap((d, i) => (d.time ? [[i, minutesOf(d.time), d.wake]] : []))
+  const workouts = logged.flatMap((d, i) => (Number(d.minutes) > 0 ? [[i, Number(d.minutes), d.move]] : []))
+  const total = (points) => points.reduce((sum, [, value]) => sum + value, 0)
+
+  const alarm = minutesOf(plan.alarm)
+  const times = [alarm, ...wakes.map(([, value]) => value)]
+  const early = Math.min(...times) - 15
+  const late = Math.max(...times) + 15
+  const average = Math.round(total(wakes) / wakes.length)
+  const wakeText = `Average ${clock(`${pad(Math.floor(average / 60))}:${pad(average % 60)}`)} over ${wakes.length} ${wakes.length === 1 ? 'morning' : 'mornings'}.`
+
+  const goal = Number(plan.workout) || 20
+  const most = Math.max(goal, ...workouts.map(([, value]) => value)) * 1.1
+  const sum = Math.round(total(workouts))
+  const workoutText = `${sum.toLocaleString()} minutes over ${workouts.length} ${workouts.length === 1 ? 'workout' : 'workouts'}, ${Math.round(sum / workouts.length)} on average.`
+  return (
+    <>
+      <section className="trend">
+        <h2>Wake-ups</h2>
+        {wakes.length ? (
+          <>
+            <p>{wakeText}</p>
+            <Chart
+              type="dots"
+              label={wakeText}
+              points={wakes}
+              target={alarm}
+              scale={(value) => (late - value) / (late - early)}
+            />
+            <small>Higher is earlier. The dashed line is your {clock(plan.alarm)} target.</small>
+          </>
+        ) : (
+          <p>No times yet. On Today, tap the arrow next to Wake up early and add when you got up.</p>
+        )}
+      </section>
+      <section className="trend">
+        <h2>Workouts</h2>
+        {workouts.length ? (
+          <>
+            <p>{workoutText}</p>
+            <Chart
+              type="bars"
+              label={workoutText}
+              points={workouts}
+              target={goal}
+              scale={(value) => value / most}
+            />
+            <small>The dashed line is your {goal}-minute goal. Red means you checked the habit off.</small>
+          </>
+        ) : (
+          <p>No minutes yet. On Today, tap the arrow next to Exercise and add your workout.</p>
+        )}
+      </section>
+    </>
+  )
+}
+
 export function Progress({ data, current, week, patch, visit }) {
   const [i, setWeek] = useState(week)
   const { plan, days, weeks } = data
@@ -260,6 +413,7 @@ export function Progress({ data, current, week, patch, visit }) {
             )
           })}
         </section>
+        <Trends plan={plan} days={days} current={current} />
       </aside>
       <section className="card stack">
         <h2>Weekly review</h2>
@@ -275,6 +429,16 @@ export function Progress({ data, current, week, patch, visit }) {
           {slice.filter((n) => n === 6).length} of {slice.length} days at 6/6
           {i < 4 && ` · Challenge ${weeks[i].complete ? 'complete' : 'open'}`}
         </div>
+        {days.slice(i * 7, i * 7 + 7).map(
+          (d, n) =>
+            (d.cause || d.fix) && (
+              <div className="hint" key={n}>
+                <strong>Day {i * 7 + n + 1}</strong>
+                {d.cause && <div>Got in the way: {d.cause}</div>}
+                {d.fix && <div>Changed: {d.fix}</div>}
+              </div>
+            ),
+        )}
         {field('right', 'What went well?', 'note')}
         {field('wrong', 'What got in the way?', 'note')}
         {field('change', 'What will you change?', 'note')}
@@ -287,7 +451,7 @@ export function Progress({ data, current, week, patch, visit }) {
   )
 }
 
-export function Plan({ plan, change, start, startOver }) {
+export function Plan({ plan, change, start, startOver, excuses }) {
   const field = fieldFor(plan, change)
   return (
     <>
@@ -323,6 +487,9 @@ export function Plan({ plan, change, start, startOver }) {
           {field('backup', 'My backup workout', 'text', 'A brisk walk after lunch')}
           {field('priorities', 'When will I choose my top three?', 'text', 'The night before')}
           {field('obstacle', 'My biggest obstacle and how I’ll respond', 'note')}
+          <button className="subtle" onClick={excuses}>
+            Excuses and answers <ArrowRight />
+          </button>
         </section>
         <section className="card stack">
           <h2>Nutrition & growth</h2>

@@ -107,6 +107,13 @@ export function clock(time) {
 
 export const pad = (n) => String(n).padStart(2, '0')
 export const score = (day) => habits.filter((h) => day[h.id]).length
+export const missed = (day) => habits.filter((h) => !day[h.id])
+export function listHabits(items) {
+  const names = items.map((h) => h.name)
+  if (names.length === habits.length) return 'all six habits'
+  if (names.length > 3) return `${names.length} habits`
+  return names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0]
+}
 export const storageKey = 'daybreak.v1'
 
 export function fresh() {

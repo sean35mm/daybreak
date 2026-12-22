@@ -21,14 +21,16 @@ import {
   format,
   fresh,
   habits,
+  listHabits,
   localDate,
+  missed,
   pad,
   parseBackup,
   score,
   shift,
   storageKey,
 } from './reset'
-import { ChallengeLog, Debrief, HabitLog, Plan, Preferences, Progress } from './journal'
+import { ChallengeLog, Debrief, Excuses, HabitLog, Plan, Preferences, Progress, Recovery } from './journal'
 import { Reading } from './reading'
 import { locate } from './bible'
 
@@ -120,7 +122,7 @@ function Scene({ count, children }) {
   )
 }
 
-function HabitList({ day, plan, patch, open, future }) {
+function HabitList({ day, plan, patch, open, excuses, future }) {
   const tasks = [1, 2, 3].filter((i) => day['done' + i]).length
   const workout = [day.activity, day.minutes && `${day.minutes} min`].filter(Boolean).join(', ')
   const info = [
@@ -158,6 +160,11 @@ function HabitList({ day, plan, patch, open, future }) {
           </button>
         </div>
       ))}
+      {!future && score(day) < 6 && (
+        <button className="text-button" onClick={excuses}>
+          Talking yourself out of it?
+        </button>
+      )}
     </section>
   )
 }
@@ -185,6 +192,9 @@ function App() {
   const week = Math.floor(index / 7)
   const day = days[index]
   const future = index > current
+  // Habits missed yesterday that still aren't done today.
+  const yesterday = index === current && days[current - 1]
+  const again = yesterday ? missed(yesterday).filter((h) => !day[h.id]) : []
 
   useEffect(() => {
     const tick = () => setToday(localDate())
@@ -348,12 +358,22 @@ function App() {
                 )}
               </div>
             )}
+            {again.length > 0 && (
+              <button className="notice recover" onClick={() => show({ recover: current - 1 })}>
+                <span>
+                  <strong>Don’t miss two</strong>
+                  Missed yesterday: {listHabits(again)}.{yesterday.fix && ` Today’s change: ${yesterday.fix}`}
+                </span>
+                <ChevronRight />
+              </button>
+            )}
             <div className="columns">
               <HabitList
                 day={day}
                 plan={plan}
                 patch={patchDay}
                 open={(habit) => show({ habit })}
+                excuses={() => show('excuses')}
                 future={future}
               />
               <aside>
@@ -400,7 +420,15 @@ function App() {
                 visit={(i) => navigate('Today', i)}
               />
             )}
-            {tab === 'My plan' && <Plan plan={plan} change={changePlan} start={start} startOver={startOver} />}
+            {tab === 'My plan' && (
+              <Plan
+                plan={plan}
+                change={changePlan}
+                start={start}
+                startOver={startOver}
+                excuses={() => show('excuses')}
+              />
+            )}
           </>
         )}
       </main>
@@ -434,6 +462,22 @@ function App() {
               Go to today
             </button>
           )}
+        </Sheet>
+      )}
+      {sheet === 'excuses' && (
+        <Sheet title="Answer the excuse" close={close}>
+          <Excuses plan={plan} change={changePlan} />
+        </Sheet>
+      )}
+      {sheet?.recover != null && (
+        <Sheet title="Don’t miss two" close={close}>
+          <Recovery
+            i={sheet.recover}
+            day={days[sheet.recover]}
+            patch={(fields) => update('days', sheet.recover, fields)}
+            visit={() => navigate('Today', sheet.recover)}
+            excuses={() => show('excuses')}
+          />
         </Sheet>
       )}
       {sheet?.habit != null && (

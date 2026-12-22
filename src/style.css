@@ -84,6 +84,23 @@ main { padding: 24px 0 64px }
 .notice { margin-top: 16px }
 .notice button { min-height: 32px; font-size: 14px; flex-shrink: 0; text-decoration: underline; text-underline-offset: 3px }
 
+.recover { width: 100%; justify-content: space-between; text-align: left; font-weight: 400; color: var(--muted) }
+.recover span { min-width: 0; overflow-wrap: anywhere }
+.recover strong { display: block; font-size: 16px; color: var(--fg) }
+.hint { overflow-wrap: anywhere }
+.habit + .text-button { margin-top: 6px; font-weight: 500; font-size: 14px; color: var(--muted) }
+.excuses { display: grid; gap: 14px; font-size: 15px; line-height: 1.5 }
+
+/* Each mark sits at its day (--x, from 0) and its height (--y, from 0 to 1). */
+.chart { position: relative; height: 104px; margin-top: 14px; border-bottom: 1px solid var(--line) }
+.chart hr { position: absolute; inset: auto 0 calc(var(--y) * 100%); margin: 0; border: 0; border-top: 1px dashed #6d6962 }
+.chart i { position: absolute; left: calc((var(--x) + .5) / 31 * 100%); background: #6d6962 }
+.chart .earned { background: var(--ember) }
+.dots i { width: 8px; height: 8px; border-radius: 50%; bottom: calc(var(--y) * 100%); transform: translate(-50%, 50%) }
+.bars i { width: calc(100% / 31 - 3px); height: calc(var(--y) * 100%); bottom: 0; border-radius: 3px 3px 0 0; transform: translateX(-50%) }
+.axis { font-size: 13px; color: var(--muted); margin: 5px 0 8px }
+.trend h2 { margin-bottom: 4px }
+
 .begin { margin-top: 20px; gap: 10px; text-align: center }
 
 .reading { max-width: 640px; margin: auto }

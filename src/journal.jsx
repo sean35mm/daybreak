@@ -1,0 +1,370 @@
+import React, { useRef, useState } from 'react'
+import { ArrowRight, Check, Download, PenLine, Upload } from 'lucide-react'
+import { challenges, clock, format, habits, localDate, pad, parseBackup, score, shift } from './reset'
+
+function fieldFor(record, patch) {
+  return (key, label, type = 'text', placeholder = '') => {
+    const props = {
+      value: record[key] || '',
+      placeholder,
+      onChange(e) {
+        const value = e.target.value
+        if (['start', 'alarm'].includes(key) && !value) return
+        if (key === 'start' && (value < '1900-01-01' || value > '9998-12-31')) return
+        if (type === 'number' && Number(value) < 0) return
+        patch({ [key]: value })
+      },
+    }
+    return (
+      <label>
+        {label}
+        {type === 'note' ? <textarea {...props} rows="3" /> : <input type={type} {...props} />}
+      </label>
+    )
+  }
+}
+
+function MealGuide() {
+  return (
+    <details>
+      <summary>Simple meal guide</summary>
+      <p>
+        Start with protein and vegetables. For a rough plate guide, try 1–2 palms of protein, 2 fists of
+        vegetables, a cupped hand of carbs and a thumb of fat. Adjust to your needs.
+      </p>
+      <p>
+        Keep it affordable: eggs, beans, chicken, frozen vegetables, rice, oats, fruit and plain yogurt. Swap
+        sugary drinks or alcohol for water or unsweetened tea.
+      </p>
+      <p>
+        On Sunday, cook two proteins and prep vegetables. Each night, pack lunch and pick breakfast. Eating
+        out? Look for protein and a vegetable side. If a meal goes off plan, start again at the next one.
+      </p>
+    </details>
+  )
+}
+
+export function HabitLog({ habit, plan, day, patch, future }) {
+  const field = fieldFor(day, patch)
+  const { id } = habit
+  return (
+    <>
+      <p>{habit.goal}</p>
+      {id === 'wake' && (
+        <>
+          <div className="hint">
+            Target: {clock(plan.alarm)} · {plan.placement || 'Set your phone alarm across the room.'}
+          </div>
+          {field('time', 'Actual wake-up', 'time')}
+          {!future && (
+            <button
+              className="text-button"
+              onClick={() => patch({ time: new Date().toTimeString().slice(0, 5) })}
+            >
+              Use current time
+            </button>
+          )}
+        </>
+      )}
+      {id === 'move' && (
+        <>
+          <div className="hint">
+            {plan.workout || 20} min · {plan.training || 'Choose a time and place in My plan.'}
+            <br />
+            Backup: {plan.backup || 'Walk or do gentle mobility work.'}
+          </div>
+          {field('activity', 'Workout', 'text', 'Walk, run, strength…')}
+          {field('minutes', 'Minutes', 'number')}
+          {field('trainingNotes', 'Training notes', 'note', 'Distance, sets, reps or how you felt…')}
+          <details>
+            <summary>Need a no-equipment workout?</summary>
+            <p>
+              Try a 5-minute easy walk, 10 minutes at a brisk pace and 5 minutes easy. Or alternate
+              comfortable rounds of chair squats, wall push-ups and marching in place. Rest as needed. If
+              you’re sick or hurt, prioritize recovery.
+            </p>
+          </details>
+        </>
+      )}
+      {id === 'tasks' && (
+        <>
+          {plan.priorities && <div className="hint">Planning time: {plan.priorities}</div>}
+          {[1, 2, 3].map((i) => (
+            <div className="task" key={i}>
+              <input
+                type="checkbox"
+                disabled={future}
+                aria-label={`Finish priority ${i}`}
+                checked={!!day['done' + i]}
+                onChange={(e) => patch({ ['done' + i]: e.target.checked })}
+              />
+              {field('task' + i, `Priority ${i}`)}
+            </div>
+          ))}
+        </>
+      )}
+      {id === 'food' && (
+        <>
+          {plan.meals && <div className="hint">{plan.meals}</div>}
+          {field('water', `Water (oz) · Goal: ${plan.waterGoal || 64} oz`, 'number')}
+          <div className="actions">
+            {[8, 16, 24].map((n) => (
+              <button
+                key={n}
+                className="subtle"
+                onClick={() => patch({ water: String(Number(day.water || 0) + n) })}
+              >
+                + {n} oz
+              </button>
+            ))}
+          </div>
+          {field('foodNotes', 'Meal notes', 'note', 'What did you eat? What’s ready for tomorrow?')}
+          <MealGuide />
+        </>
+      )}
+      {id === 'learn' && (
+        <>
+          <div className="hint">
+            {plan.reading || 10} min · {plan.book || 'Choose a book or skill you want to explore.'}
+          </div>
+          {field('studyTime', 'Minutes', 'number')}
+          {field('lesson', 'What stuck with you?', 'note')}
+        </>
+      )}
+      {id === 'thanks' && (
+        <>
+          {plan.ritual && <div className="hint">{plan.ritual}</div>}
+          {field('reflection', 'Today I’m grateful for…', 'note')}
+        </>
+      )}
+      {!future && (
+        <label className="mark">
+          <input type="checkbox" checked={!!day[id]} onChange={(e) => patch({ [id]: e.target.checked })} />
+          Habit complete
+        </label>
+      )}
+    </>
+  )
+}
+
+export function Debrief({ day, patch, error }) {
+  return (
+    <section className="card debrief">
+      <h2>
+        <PenLine /> Daily debrief
+      </h2>
+      <p>What will you do better tomorrow?</p>
+      <textarea
+        rows="3"
+        aria-label="Daily debrief"
+        placeholder="Tomorrow, I’ll…"
+        value={day.note || ''}
+        onChange={(e) => patch({ note: e.target.value })}
+      />
+      <div className="autosave">
+        {error ? (
+          'Not saved. Export a backup in Settings.'
+        ) : (
+          <>
+            <Check /> Saves automatically
+          </>
+        )}
+      </div>
+    </section>
+  )
+}
+
+export function ChallengeLog({ i, start, week, patch }) {
+  const field = fieldFor(week, patch)
+  const challenge = challenges[i]
+  return (
+    <>
+      <div className="label">
+        Week {i + 1} · {format(shift(start, i * 7))} – {format(shift(start, i * 7 + 6))}
+      </div>
+      <strong>{challenge.text}</strong>
+      <p>{challenge.tip}</p>
+      {field('date', 'Attempt date', 'date')}
+      {field('metric', challenge.metric, i === 1 ? 'text' : 'number')}
+      {field('notes', 'Challenge log', 'note', 'Movement, splits or adjustments…')}
+      <label className="mark">
+        <input
+          type="checkbox"
+          checked={!!week.complete}
+          onChange={(e) =>
+            patch({ complete: e.target.checked, date: week.date || (e.target.checked ? localDate() : '') })
+          }
+        />
+        Challenge complete
+      </label>
+    </>
+  )
+}
+
+export function Progress({ data, current, week, patch, visit }) {
+  const [i, setWeek] = useState(week)
+  const { plan, days, weeks } = data
+  const scores = days.map(score)
+  const slice = scores.slice(i * 7, i * 7 + 7)
+  const field = fieldFor(weeks[i], (values) => patch(i, values))
+  return (
+    <div className="columns">
+      <aside>
+        <section className="card stack">
+          <h2>Daily scores</h2>
+          <p>
+            {scores.filter((n) => n === 6).length} days at 6/6 · {weeks.filter((w) => w.complete).length} of 4
+            challenges
+          </p>
+          <div className="calendar">
+            {scores.map((n, j) => (
+              <button
+                key={j}
+                onClick={() => visit(j)}
+                aria-label={`Day ${j + 1}, ${format(shift(plan.start, j))}, ${n} of 6`}
+                className={`${n === 6 ? 'active' : n ? 'partial' : ''} ${j === current ? 'today' : ''}`}
+              >
+                {pad(j + 1)}
+                <small>{j > current && !n ? '–' : `${n}/6`}</small>
+              </button>
+            ))}
+          </div>
+          <small>Tap a day to see its log. A missed day doesn’t reset your progress.</small>
+        </section>
+        <section className="card stack">
+          <h2>Habit totals</h2>
+          {habits.map(({ id, name, icon: Icon }) => (
+            <div className="between total" key={id}>
+              <Icon />
+              {name}
+              <strong>{days.filter((d) => d[id]).length} / 31</strong>
+            </div>
+          ))}
+        </section>
+      </aside>
+      <section className="card stack">
+        <h2>Weekly review</h2>
+        <select aria-label="Review week" value={i} onChange={(e) => setWeek(Number(e.target.value))}>
+          {weeks.map((_, n) => (
+            <option key={n} value={n}>
+              Week {n + 1} · {format(shift(plan.start, n * 7))} –{' '}
+              {format(shift(plan.start, Math.min(30, n * 7 + 6)))}
+            </option>
+          ))}
+        </select>
+        <div className="hint">
+          {slice.filter((n) => n === 6).length} of {slice.length} days at 6/6
+          {i < 4 && ` · Challenge ${weeks[i].complete ? 'complete' : 'open'}`}
+        </div>
+        {field('right', 'What went well?', 'note')}
+        {field('wrong', 'What got in the way?', 'note')}
+        {field('change', 'What will you change?', 'note')}
+        <small>
+          Missed a habit? Leave it unchecked. Find the obstacle, change one thing and try again at the next
+          opportunity.
+        </small>
+      </section>
+    </div>
+  )
+}
+
+export function Plan({ plan, change }) {
+  const field = fieldFor(plan, change)
+  return (
+    <>
+      <p>Pick realistic targets. Changes save on this device as you go.</p>
+      <div className="grid plan">
+        <section className="card stack">
+          <h2>My reset</h2>
+          {field('start', 'Start date', 'date')}
+          <small>Changing the date moves all 31 days together. Your logs stay with their day numbers.</small>
+          {field('alarm', 'Wake-up target', 'time')}
+          <small>Set the alarm on your phone. Daybreak tracks it but won’t ring.</small>
+          {field('placement', 'Where will the alarm go?', 'text', 'Across the room')}
+          {field('promise', 'What can I count on myself to do?', 'note')}
+        </section>
+        <section className="card stack">
+          <h2>Training & priorities</h2>
+          {field('workout', 'Daily movement (minutes)', 'number', '20')}
+          {field('training', 'When and where will I train?', 'text', 'Before work, at home')}
+          {field('backup', 'My backup workout', 'text', 'A brisk walk after lunch')}
+          {field('priorities', 'When will I choose my top three?', 'text', 'The night before')}
+          {field('obstacle', 'My biggest obstacle and how I’ll respond', 'note')}
+        </section>
+        <section className="card stack">
+          <h2>Nutrition & growth</h2>
+          {field('waterGoal', 'Daily water target (oz)', 'number', '64')}
+          {field(
+            'meals',
+            'My meal plan',
+            'note',
+            'What to add, what to cut, and a plan for my hardest meal…',
+          )}
+          <MealGuide />
+          {field('reading', 'Daily learning (minutes)', 'number', '10')}
+          {field('book', 'My first book or skill and when I’ll practice')}
+          {field('ritual', 'How and when will I show gratitude?')}
+        </section>
+        <section className="card stack">
+          <h2>Day 31 reflection</h2>
+          {field('excuses', 'Which excuses can I leave behind?', 'note')}
+          {field('proof', 'What did I prove to myself?', 'note')}
+          {field('difference', 'Which habit made the biggest difference?', 'note')}
+          {field('continue', 'On Day 32, what will I keep or improve?', 'note')}
+        </section>
+      </div>
+    </>
+  )
+}
+
+export function Preferences({ data, restore, plan }) {
+  const input = useRef(null)
+  const [error, setError] = useState('')
+  function download() {
+    const link = document.createElement('a')
+    link.href = URL.createObjectURL(new Blob([JSON.stringify(data)], { type: 'application/json' }))
+    link.download = `daybreak-${localDate()}.json`
+    link.click()
+    setTimeout(() => URL.revokeObjectURL(link.href), 30000)
+  }
+  async function read(e) {
+    const file = e.target.files[0]
+    if (!file) return
+    e.target.value = ''
+    setError('')
+    try {
+      const next = parseBackup(await file.text())
+      if (confirm(`Replace this reset with your backup from the program starting ${next.plan.start}?`))
+        restore(next)
+    } catch {
+      setError('Couldn’t read this backup. Choose a Daybreak JSON file.')
+    }
+  }
+  return (
+    <>
+      <button className="subtle" onClick={plan}>
+        Start date & daily goals <ArrowRight />
+      </button>
+      <h3>Install on your phone</h3>
+      <p>
+        On iPhone, open in Safari, tap Share, then Add to Home Screen. Turn on Open as Web App if prompted. On
+        Android, open in Chrome and choose Install app or Add to Home screen from the menu.
+      </p>
+      <h3>Your data</h3>
+      <p>
+        Logs stay in this browser or installed app. They don’t sync. Install before you start, and export a
+        backup before switching devices, clearing storage or moving to another address.
+      </p>
+      <div className="actions">
+        <button className="subtle" onClick={download}>
+          <Download /> Export
+        </button>
+        <button className="subtle" onClick={() => input.current.click()}>
+          <Upload /> Restore
+        </button>
+      </div>
+      <input hidden type="file" accept=".json,application/json" ref={input} onChange={read} />
+      {error && <p role="alert">{error}</p>}
+    </>
+  )
+}

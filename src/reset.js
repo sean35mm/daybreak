@@ -1,0 +1,127 @@
+import { BookOpen, Dumbbell, Heart, ListChecks, Sunrise, Utensils } from 'lucide-react'
+
+export const habits = [
+  {
+    id: 'wake',
+    name: 'Wake up early',
+    icon: Sunrise,
+    goal: 'Get up at your target time without hitting snooze.',
+  },
+  {
+    id: 'move',
+    name: 'Exercise',
+    icon: Dumbbell,
+    goal: 'Finish the workout you planned. A brisk walk counts.',
+  },
+  {
+    id: 'tasks',
+    name: 'Top 3 priorities',
+    icon: ListChecks,
+    goal: 'Write down your three most important tasks. Work through them in order and check off all three.',
+  },
+  {
+    id: 'food',
+    name: 'Eat clean & hydrate',
+    icon: Utensils,
+    goal: 'Stick to your meal plan and hit your water goal.',
+  },
+  {
+    id: 'learn',
+    name: 'Learn & grow',
+    icon: BookOpen,
+    goal: 'Make time to read, journal, meditate or practice a skill.',
+  },
+  {
+    id: 'thanks',
+    name: 'Practice gratitude',
+    icon: Heart,
+    goal: 'Name one thing you appreciate or thank someone who made a difference.',
+  },
+]
+
+export const challenges = [
+  {
+    name: 'The 04:34 Club',
+    text: 'Wake up at 4:34 AM and train for at least 20 minutes.',
+    tip: 'Pick one morning. Set your alarm across the room and lay out your gear tonight. Run, lift or walk. Choose a later start if you need more sleep.',
+    metric: 'Training time (minutes)',
+  },
+  {
+    name: 'The 4:34 Challenge',
+    text: 'Do 100 air squats, 100 sit-ups, 100 burpees and a 1.34-mile run.',
+    tip: 'Break the reps into sets or spread them over the week. Try step-back burpees and walk the distance if that suits you better.',
+    metric: 'Total time (optional)',
+  },
+  {
+    name: 'The 4.34 Ruck',
+    text: 'Walk or hike 4.34 miles, with or without a loaded pack.',
+    tip: 'Choose a familiar route. Start light and carry only what feels comfortable. No pack? Walk it without weight.',
+    metric: 'Pack weight (lb)',
+  },
+  {
+    name: 'The Afterburner',
+    text: 'Finish a workout with 4 minutes and 34 seconds of one movement.',
+    tip: 'Pick a familiar movement and set a 4:34 timer. Count good reps, take breaks as needed and stop if your form slips.',
+    metric: 'Quality reps',
+  },
+]
+
+export function localDate() {
+  const now = new Date()
+  return new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10)
+}
+
+// Date-only strings advance by calendar days, even when daylight saving changes.
+export function shift(date, days) {
+  return new Date(Date.parse(date) + days * 86400000).toISOString().slice(0, 10)
+}
+
+export function format(date, long = false) {
+  return new Date(date).toLocaleDateString('en-US', {
+    timeZone: 'UTC',
+    weekday: long ? 'long' : undefined,
+    month: long ? 'long' : 'short',
+    day: 'numeric',
+  })
+}
+
+export function clock(time) {
+  const [hour, minutes] = time.split(':')
+  return `${hour % 12 || 12}:${minutes} ${hour >= 12 ? 'PM' : 'AM'}`
+}
+
+export const pad = (n) => String(n).padStart(2, '0')
+export const score = (day) => habits.filter((h) => day[h.id]).length
+export const storageKey = 'daybreak.v1'
+
+export function fresh() {
+  return {
+    version: 1,
+    plan: { start: localDate(), alarm: '06:00', workout: '20', waterGoal: '64', reading: '10' },
+    days: Array.from({ length: 31 }, () => ({})),
+    weeks: Array.from({ length: 5 }, () => ({})),
+  }
+}
+
+export function parseBackup(text) {
+  const data = JSON.parse(text)
+  const record = (obj) =>
+    obj &&
+    typeof obj === 'object' &&
+    !Array.isArray(obj) &&
+    Object.values(obj).every((v) => typeof v === 'string' || typeof v === 'boolean')
+  const records = (items, count) => Array.isArray(items) && items.length === count && items.every(record)
+  if (
+    data?.version !== 1 ||
+    !record(data.plan) ||
+    !records(data.days, 31) ||
+    !records(data.weeks, 5) ||
+    !/^\d{4}-\d\d-\d\d$/.test(data.plan.start) ||
+    shift(data.plan.start, 0) !== data.plan.start ||
+    !/^([01]\d|2[0-3]):[0-5]\d$/.test(data.plan.alarm) ||
+    data.days.some((d) => d.time && typeof d.time !== 'string')
+  ) {
+    throw new Error('Invalid Daybreak backup')
+  }
+  return data
+}

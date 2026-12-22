@@ -1,3 +1,5 @@
+import { chapterCount } from './bible'
+
 export const habits = [
   {
     id: 'wake',
@@ -22,7 +24,7 @@ export const habits = [
   {
     id: 'learn',
     name: 'Learn & grow',
-    goal: 'Make time to read, journal, meditate or practice a skill.',
+    goal: 'Make time to read, journal, meditate or practice a skill. Your Bible chapter counts.',
   },
   {
     id: 'thanks',
@@ -95,6 +97,9 @@ export function format(date, long = false) {
   })
 }
 
+// Before Day 1 begins there are no dates, so days go by number.
+export const dayLabel = (start, i) => (start ? format(shift(start, i)) : `Day ${i + 1}`)
+
 export function clock(time) {
   const [hour, minutes] = time.split(':')
   return `${hour % 12 || 12}:${minutes} ${hour >= 12 ? 'PM' : 'AM'}`
@@ -107,9 +112,10 @@ export const storageKey = 'daybreak.v1'
 export function fresh() {
   return {
     version: 1,
-    plan: { start: localDate(), alarm: '06:00', workout: '20', waterGoal: '64', reading: '10' },
+    plan: { start: '', alarm: '06:00', workout: '20', waterGoal: '64', reading: '10' },
     days: Array.from({ length: 31 }, () => ({})),
     weeks: Array.from({ length: 5 }, () => ({})),
+    bible: { read: 0, date: '' },
   }
 }
 
@@ -126,12 +132,20 @@ export function parseBackup(text) {
     !record(data.plan) ||
     !records(data.days, 31) ||
     !records(data.weeks, 5) ||
-    !/^\d{4}-\d\d-\d\d$/.test(data.plan.start) ||
-    shift(data.plan.start, 0) !== data.plan.start ||
+    (data.plan.start !== '' &&
+      (!/^\d{4}-\d\d-\d\d$/.test(data.plan.start) || shift(data.plan.start, 0) !== data.plan.start)) ||
     !/^([01]\d|2[0-3]):[0-5]\d$/.test(data.plan.alarm) ||
-    data.days.some((d) => d.time && typeof d.time !== 'string')
+    data.days.some((d) => d.time && typeof d.time !== 'string') ||
+    (data.bible &&
+      (!Number.isInteger(data.bible.read) ||
+        data.bible.read < 0 ||
+        data.bible.read > chapterCount ||
+        typeof data.bible.date !== 'string'))
   ) {
     throw new Error('Invalid Daybreak backup')
   }
-  return data
+  if (data.bible) return data
+  // Older versions made install day Day 1. If nothing was logged, wait for Start Day 1 instead.
+  const used = [...data.days, ...data.weeks].some((log) => Object.values(log).some(Boolean))
+  return { ...data, plan: { ...data.plan, start: used ? data.plan.start : '' }, bible: fresh().bible }
 }

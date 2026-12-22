@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
+  BookOpen,
   ChartNoAxesColumn,
   Check,
   ChevronLeft,
@@ -16,6 +17,7 @@ import './style.css'
 import {
   challenges,
   clock,
+  dayLabel,
   format,
   fresh,
   habits,
@@ -27,9 +29,12 @@ import {
   storageKey,
 } from './reset'
 import { ChallengeLog, Debrief, HabitLog, Plan, Preferences, Progress } from './journal'
+import { Reading } from './reading'
+import { locate } from './bible'
 
 const tabs = [
   ['Today', Sun],
+  ['Reading', BookOpen],
   ['Challenges', Flag],
   ['Progress', ChartNoAxesColumn],
   ['My plan', NotebookPen],
@@ -123,7 +128,11 @@ function HabitList({ day, plan, patch, open, future }) {
     workout || `${plan.workout || 20} minutes of movement`,
     day.tasks ? 'All three finished' : tasks ? `${tasks} of 3 complete` : 'Pick your top three',
     day.food ? 'Meals and water on plan' : `${day.water || 0} of ${plan.waterGoal || 64} oz water`,
-    day.studyTime ? `${day.studyTime} min logged` : `${plan.reading || 10} min, read or journal`,
+    day.studyTime
+      ? `${day.studyTime} min logged`
+      : day.chapter
+        ? `Read ${day.chapter}`
+        : `${plan.reading || 10} min, read or journal`,
     day.reflection || 'Name one good thing',
   ]
   return (
@@ -170,12 +179,11 @@ function App() {
   const [selected, select] = useState(null)
   const [tab, setTab] = useState('Today')
   const [sheet, show] = useState(null)
-  const { plan, days, weeks } = data
-  const current = (Date.parse(today) - Date.parse(plan.start)) / 86400000
+  const { plan, days, weeks, bible } = data
+  const current = plan.start ? (Date.parse(today) - Date.parse(plan.start)) / 86400000 : -1
   const index = selected ?? Math.min(30, Math.max(0, current))
   const week = Math.floor(index / 7)
   const day = days[index]
-  const date = shift(plan.start, index)
   const future = index > current
 
   useEffect(() => {
@@ -235,6 +243,34 @@ function App() {
     if (fields.start) select(null)
     save({ ...data, plan: { ...plan, ...fields } })
   }
+  // A day's `chapter` is the one that checked off Learn & grow, so only undoing that chapter unchecks it.
+  function changeReading(next) {
+    const { title } = locate(Math.min(next.read, bible.read))
+    const log = days[current]
+    let fields = {}
+    if (next.read > bible.read) {
+      if (!log?.learn) fields = { learn: true, chapter: title }
+    } else if (log?.chapter === title) fields = { learn: false, chapter: '' }
+    save({ ...data, bible: next, days: days.map((d, i) => (i === current ? { ...d, ...fields } : d)) })
+  }
+  function start() {
+    const today = localDate()
+    // A chapter read earlier today counts toward Day 1.
+    const first = bible.date === today ? { learn: true, chapter: locate(bible.read - 1).title } : {}
+    save({
+      ...data,
+      plan: { ...plan, start: today },
+      days: days.map((d, i) => (i === 0 ? { ...d, ...first } : d)),
+    })
+    navigate('Today')
+  }
+  function startOver() {
+    if (!confirm('Start over? This clears your habit logs, challenges and weekly reviews. Your plan and Bible reading stay.'))
+      return
+    const { days, weeks } = fresh()
+    save({ ...data, plan: { ...plan, start: '' }, days, weeks })
+    navigate('Today')
+  }
   const close = () => show(null)
   const challengeCard = (i) => (
     <ChallengeCard key={i} week={i} completed={weeks[i].complete} open={() => show({ challenge: i })} />
@@ -269,12 +305,12 @@ function App() {
         {tab === 'Today' ? (
           <>
             <Scene count={score(day)}>
-              <p className="date">{format(date, true)}</p>
+              <p className="date">{plan.start ? format(shift(plan.start, index), true) : 'Not started yet'}</p>
               <h1>Day {index + 1}</h1>
               <p className="counter" aria-live="polite">
-                {score(day) === 6 ? 'All six done' : `${score(day)} of 6 done`}
+                {!plan.start ? 'Ready when you are' : score(day) === 6 ? 'All six done' : `${score(day)} of 6 done`}
               </p>
-              <div className="pager">
+              <div className="pager" hidden={!plan.start}>
                 <button aria-label="Previous day" disabled={!index} onClick={() => select(index - 1)}>
                   <ChevronLeft />
                 </button>
@@ -286,7 +322,15 @@ function App() {
                 </button>
               </div>
             </Scene>
-            {(future || current > 30 || (selected !== null && index !== current)) && (
+            {!plan.start && (
+              <div className="stack begin">
+                <button className="primary" onClick={start}>
+                  Start Day 1
+                </button>
+                <small>Today becomes Day 1, and the calendar and weekly challenges follow from there.</small>
+              </div>
+            )}
+            {plan.start && (future || current > 30 || (selected !== null && index !== current)) && (
               <div className="notice between">
                 <span>
                   {current < 0
@@ -329,12 +373,14 @@ function App() {
               </aside>
             </div>
           </>
+        ) : tab === 'Reading' ? (
+          <Reading bible={bible} today={today} change={changeReading} />
         ) : (
           <>
             <div className="page-heading">
               <h1>{tab}</h1>
               <p>
-                {format(plan.start)} to {format(shift(plan.start, 30))}
+                {dayLabel(plan.start, 0)} to {dayLabel(plan.start, 30)}
               </p>
             </div>
             {tab === 'Challenges' && (
@@ -354,7 +400,7 @@ function App() {
                 visit={(i) => navigate('Today', i)}
               />
             )}
-            {tab === 'My plan' && <Plan plan={plan} change={changePlan} />}
+            {tab === 'My plan' && <Plan plan={plan} change={changePlan} start={start} startOver={startOver} />}
           </>
         )}
       </main>

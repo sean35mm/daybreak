@@ -30,6 +30,14 @@ export default defineConfig({
       workbox: {
         globPatterns: ['**/*.{html,js,css,woff2,webp,svg,png}'],
         navigateFallback: 'index.html',
+        // Each book of the Bible is saved for offline reading the first time it opens.
+        runtimeCaching: [
+          {
+            urlPattern: ({ sameOrigin, url }) => sameOrigin && url.pathname.includes('/bible/'),
+            handler: 'CacheFirst',
+            options: { cacheName: 'bible' },
+          },
+        ],
       },
     }),
   ],

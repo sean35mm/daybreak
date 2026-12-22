@@ -84,6 +84,28 @@ main { padding: 24px 0 64px }
 .notice { margin-top: 16px }
 .notice button { min-height: 32px; font-size: 14px; flex-shrink: 0; text-decoration: underline; text-underline-offset: 3px }
 
+.begin { margin-top: 20px; gap: 10px; text-align: center }
+
+.reading { max-width: 640px; margin: auto }
+.reader { font-size: 18px; line-height: 1.65; margin: 8px 0 32px }
+.reader p { font-size: inherit; line-height: inherit; color: #dedad2; margin-bottom: 14px }
+.reader sup { font-size: 11px; line-height: 0; color: var(--muted); margin-right: 5px }
+.reader h2 { margin: 30px 0 10px }
+.reader h3 { margin: 22px 0 8px }
+.reader > :first-child { margin-top: 0 }
+.reader :is(.q1, .q2, .li1, .li2) { padding-left: 1.4em; text-indent: -1.4em; margin-bottom: 3px }
+.reader :is(.q2, .li2) { padding-left: 2.8em }
+.reader :is(.d, .ms, .qr) { color: var(--muted); font-size: 15px }
+.reader .qr { text-align: right }
+.reader .pc { text-align: center }
+.reader .b { height: 12px; margin: 0 }
+.reader :is(h2, h3, .d) + .b { display: none }
+.reader .qa + .qa { margin-top: 0 }
+.reading .stack { gap: 12px; text-align: center }
+.reading .hint { display: flex; align-items: center; justify-content: center; gap: 8px; color: var(--fg) }
+.reading .hint svg { width: 17px; color: var(--ember); stroke-width: 3 }
+.reading .text-button { align-self: center }
+
 .columns, .grid, aside { display: grid; gap: var(--gap); min-width: 0 }
 .columns { grid-template-columns: 1.5fr 1fr; column-gap: 56px; align-items: start; margin-top: 20px }
 .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-top: 24px }

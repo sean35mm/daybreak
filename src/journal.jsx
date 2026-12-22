@@ -1,6 +1,6 @@
 import React, { useRef, useState } from 'react'
 import { ArrowRight, Check, Download, Upload } from 'lucide-react'
-import { challenges, clock, format, habits, localDate, parseBackup, score, shift } from './reset'
+import { challenges, clock, dayLabel, habits, localDate, parseBackup, score } from './reset'
 
 function fieldFor(record, patch) {
   return (key, label, type = 'text', placeholder = '') => {
@@ -178,7 +178,7 @@ export function ChallengeLog({ i, start, week, patch }) {
   return (
     <>
       <div className="label">
-        Week {i + 1} · {format(shift(start, i * 7))} – {format(shift(start, i * 7 + 6))}
+        Week {i + 1} · {dayLabel(start, i * 7)} – {dayLabel(start, i * 7 + 6)}
       </div>
       <strong>{challenge.text}</strong>
       <p>{challenge.tip}</p>
@@ -218,8 +218,9 @@ export function Progress({ data, current, week, patch, visit }) {
             {scores.map((n, j) => (
               <button
                 key={j}
+                disabled={!plan.start}
                 onClick={() => visit(j)}
-                aria-label={`Day ${j + 1}, ${format(shift(plan.start, j))}, ${n} of 6`}
+                aria-label={`Day ${j + 1}, ${plan.start ? `${dayLabel(plan.start, j)}, ` : ''}${n} of 6`}
                 className={`${j > current ? 'later' : ''} ${j === current ? 'today' : ''}`}
               >
                 <svg viewBox="0 0 40 30" aria-hidden="true">
@@ -241,7 +242,7 @@ export function Progress({ data, current, week, patch, visit }) {
               </button>
             ))}
           </div>
-          <small>Tap a day to see its log. A missed day doesn’t reset your progress.</small>
+          <small>{plan.start && 'Tap a day to see its log. '}A missed day doesn’t reset your progress.</small>
         </section>
         <section className="totals">
           <h2>Habit totals</h2>
@@ -265,8 +266,8 @@ export function Progress({ data, current, week, patch, visit }) {
         <select aria-label="Review week" value={i} onChange={(e) => setWeek(Number(e.target.value))}>
           {weeks.map((_, n) => (
             <option key={n} value={n}>
-              Week {n + 1} · {format(shift(plan.start, n * 7))} –{' '}
-              {format(shift(plan.start, Math.min(30, n * 7 + 6)))}
+              Week {n + 1} · {dayLabel(plan.start, n * 7)} –{' '}
+              {dayLabel(plan.start, Math.min(30, n * 7 + 6))}
             </option>
           ))}
         </select>
@@ -286,7 +287,7 @@ export function Progress({ data, current, week, patch, visit }) {
   )
 }
 
-export function Plan({ plan, change }) {
+export function Plan({ plan, change, start, startOver }) {
   const field = fieldFor(plan, change)
   return (
     <>
@@ -294,8 +295,22 @@ export function Plan({ plan, change }) {
       <div className="grid plan">
         <section className="card stack">
           <h2>My reset</h2>
-          {field('start', 'Start date', 'date')}
-          <small>Changing the date moves all 31 days together. Your logs stay with their day numbers.</small>
+          {plan.start ? (
+            <>
+              {field('start', 'Day 1 date', 'date')}
+              <small>Changing the date moves all 31 days together. Your logs stay with their day numbers.</small>
+              <button className="text-button" onClick={startOver}>
+                Start over
+              </button>
+            </>
+          ) : (
+            <>
+              <button className="primary" onClick={start}>
+                Start Day 1
+              </button>
+              <small>Tap it the morning you begin. Fill in the rest of your plan first if you like.</small>
+            </>
+          )}
           {field('alarm', 'Wake-up target', 'time')}
           <small>Set the alarm on your phone. Daybreak tracks it but won’t ring.</small>
           {field('placement', 'Where will the alarm go?', 'text', 'Across the room')}
@@ -352,7 +367,8 @@ export function Preferences({ data, restore, plan }) {
     setError('')
     try {
       const next = parseBackup(await file.text())
-      if (confirm(`Replace this reset with your backup from the program starting ${next.plan.start}?`))
+      const from = next.plan.start ? `with Day 1 on ${dayLabel(next.plan.start, 0)}` : 'that hasn’t started yet'
+      if (confirm(`Replace everything here with your backup ${from}?`))
         restore(next)
     } catch {
       setError('Couldn’t read this backup. Choose a Daybreak JSON file.')
@@ -361,7 +377,7 @@ export function Preferences({ data, restore, plan }) {
   return (
     <>
       <button className="subtle" onClick={plan}>
-        Start date & daily goals <ArrowRight />
+        My plan & daily goals <ArrowRight />
       </button>
       <h3>Install on your phone</h3>
       <p>

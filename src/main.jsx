@@ -1,8 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
-  ArrowRight,
-  CalendarDays,
   ChartNoAxesColumn,
   Check,
   ChevronLeft,
@@ -13,7 +11,7 @@ import {
   Sun,
   X,
 } from 'lucide-react'
-import '@fontsource-variable/dm-sans'
+import '@fontsource-variable/instrument-sans'
 import './style.css'
 import {
   challenges,
@@ -42,11 +40,13 @@ function Sheet({ title, close, children }) {
   useEffect(() => {
     const dialog = ref.current
     dialog.showModal()
+    dialog.focus()
     return () => dialog.close()
   }, [])
   return (
     <dialog
       ref={ref}
+      tabIndex={-1}
       onCancel={close}
       aria-labelledby="sheet-title"
       onClick={(e) => {
@@ -61,7 +61,7 @@ function Sheet({ title, close, children }) {
           </button>
         </div>
         {children}
-        <button className="primary wide" onClick={close}>
+        <button className="primary" onClick={close}>
           Done
         </button>
       </div>
@@ -72,56 +72,64 @@ function Sheet({ title, close, children }) {
 function ChallengeCard({ week, completed, open }) {
   const challenge = challenges[week]
   return (
-    <section className="challenge card">
-      <div className="label">
-        {completed ? <Check /> : <Flag />} Week {week + 1} {completed ? 'complete' : 'challenge'}
-      </div>
-      <img className="badge" src="./badge.svg" alt="" />
+    <section className={`challenge card ${completed ? 'complete' : ''}`}>
+      <p className="kicker">
+        Week {week + 1} {completed ? 'complete' : 'challenge'}
+      </p>
       <h2>{challenge.name}</h2>
-      <p>{challenge.text}</p>
-      <button className="light" onClick={open}>
-        {completed ? 'View result' : 'View challenge'} <ArrowRight />
+      <dl>
+        {challenge.parts.map(([amount, what]) => (
+          <div key={what}>
+            <dt>{amount}</dt>
+            <dd>{what}</dd>
+          </div>
+        ))}
+      </dl>
+      <button className="cta" onClick={open}>
+        {completed && <Check />}
+        {completed ? 'View result' : 'View challenge'}
       </button>
     </section>
   )
 }
 
+const stars = Array.from({ length: 34 }, (_, i) => (
+  <circle key={i} cx={(i * 97) % 390} cy={(i * i * 13 + i * 31) % 190} r={0.6 + (i % 3) * 0.35} />
+))
+
+function Scene({ count, children }) {
+  return (
+    <section className="scene" style={{ '--n': count }}>
+      <div className="dawn" />
+      <svg className="stars" viewBox="0 0 390 200" preserveAspectRatio="xMidYMin slice" aria-hidden="true">
+        {stars}
+      </svg>
+      <div className="sun" />
+      <svg className="hills" viewBox="0 0 390 150" preserveAspectRatio="none" aria-hidden="true">
+        <path d="M0 62 38 44 66 58 112 20 146 46 176 34 226 70 268 40 304 60 344 30 390 56V150H0Z" />
+        <path d="M0 96 52 74 98 98 150 70 208 104 262 82 318 108 390 78V150H0Z" />
+        <path d="M0 124Q90 100 190 126T390 116V151H0Z" />
+      </svg>
+      {children}
+    </section>
+  )
+}
+
 function HabitList({ day, plan, patch, open, future }) {
-  const count = score(day)
   const tasks = [1, 2, 3].filter((i) => day['done' + i]).length
+  const workout = [day.activity, day.minutes && `${day.minutes} min`].filter(Boolean).join(', ')
   const info = [
-    `${day.time ? `Up at ${clock(day.time)}` : `Target: ${clock(plan.alarm)}`} · No snooze`,
-    day.activity || `${plan.workout || 20} minutes of movement`,
-    day.tasks ? 'All priorities complete' : tasks ? `${tasks} of 3 complete` : 'List them and finish in order',
-    `${day.water ? `${day.water} / ` : ''}${plan.waterGoal || 64} oz water · Meal plan`,
-    `${plan.reading || 10} min · Read or journal`,
-    day.reflection || 'Reflect on one good thing',
+    day.time ? `Up at ${clock(day.time)}` : `Target ${clock(plan.alarm)}, no snooze`,
+    workout || `${plan.workout || 20} minutes of movement`,
+    day.tasks ? 'All three finished' : tasks ? `${tasks} of 3 complete` : 'Pick your top three',
+    day.food ? 'Meals and water on plan' : `${day.water || 0} of ${plan.waterGoal || 64} oz water`,
+    day.studyTime ? `${day.studyTime} min logged` : `${plan.reading || 10} min, read or journal`,
+    day.reflection || 'Name one good thing',
   ]
   return (
-    <section className="card habits">
-      <div className="between">
-        <h2>Daily habits</h2>
-        <div className="counter" aria-live="polite">
-          {count} of 6 {count === 6 && <Check />}
-        </div>
-      </div>
-      <div className="segments">
-        {habits.map(({ id }, i) => (
-          <i key={id} className={count > i ? 'filled' : ''} />
-        ))}
-      </div>
-      {habits.map(({ name, icon: Icon, id }, i) => (
+    <section aria-label="Daily habits">
+      {habits.map(({ name, id }, i) => (
         <div className="habit" key={id}>
-          <button className="open-habit" onClick={() => open(i)} aria-label={`Log ${name}`}>
-            <span className={`tile ${id}`}>
-              <Icon />
-            </span>
-            <span className="habit-text">
-              <strong>{name}</strong>
-              <small>{info[i]}</small>
-            </span>
-            <ChevronRight className="chev" />
-          </button>
           <button
             className="toggle"
             role="checkbox"
@@ -130,7 +138,14 @@ function HabitList({ day, plan, patch, open, future }) {
             disabled={future}
             onClick={() => patch({ [id]: !day[id] })}
           >
-            <span>{day[id] && <Check />}</span>
+            <i>{day[id] && <Check />}</i>
+            <span>
+              <strong>{name}</strong>
+              <small>{info[i]}</small>
+            </span>
+          </button>
+          <button className="more" onClick={() => open(i)} aria-label={`Log ${name}`}>
+            <ChevronRight />
           </button>
         </div>
       ))}
@@ -253,14 +268,12 @@ function App() {
         {error && <p role="alert">Device storage unavailable. Export a backup in Settings before closing.</p>}
         {tab === 'Today' ? (
           <>
-            <section className="hero">
-              <div className="label">
-                <CalendarDays />
-                {format(date, true)}
-              </div>
-              <h1>
-                Day {pad(index + 1)} <span>of 31</span>
-              </h1>
+            <Scene count={score(day)}>
+              <p className="date">{format(date, true)}</p>
+              <h1>Day {index + 1}</h1>
+              <p className="counter" aria-live="polite">
+                {score(day) === 6 ? 'All six done' : `${score(day)} of 6 done`}
+              </p>
               <div className="pager">
                 <button aria-label="Previous day" disabled={!index} onClick={() => select(index - 1)}>
                   <ChevronLeft />
@@ -272,7 +285,7 @@ function App() {
                   <ChevronRight />
                 </button>
               </div>
-            </section>
+            </Scene>
             {(future || current > 30 || (selected !== null && index !== current)) && (
               <div className="notice between">
                 <span>
@@ -304,13 +317,11 @@ function App() {
                   challengeCard(week)
                 ) : (
                   <section className="card challenge">
-                    <div className="label">
-                      <Flag /> Final stretch
-                    </div>
+                    <p className="kicker">Final stretch</p>
                     <h2>What will you keep?</h2>
                     <p>Finish your last three days and choose what you’ll carry into Day 32.</p>
-                    <button className="light" onClick={() => navigate('My plan')}>
-                      My reflection <ArrowRight />
+                    <button className="cta" onClick={() => navigate('My plan')}>
+                      My reflection
                     </button>
                   </section>
                 )}
@@ -321,10 +332,10 @@ function App() {
         ) : (
           <>
             <div className="page-heading">
-              <div className="label">
-                31-day reset &nbsp; / &nbsp; {format(plan.start)} – {format(shift(plan.start, 30))}
-              </div>
               <h1>{tab}</h1>
+              <p>
+                {format(plan.start)} to {format(shift(plan.start, 30))}
+              </p>
             </div>
             {tab === 'Challenges' && (
               <>

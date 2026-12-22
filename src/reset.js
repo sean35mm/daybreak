@@ -1,40 +1,32 @@
-import { BookOpen, Dumbbell, Heart, ListChecks, Sunrise, Utensils } from 'lucide-react'
-
 export const habits = [
   {
     id: 'wake',
     name: 'Wake up early',
-    icon: Sunrise,
     goal: 'Get up at your target time without hitting snooze.',
   },
   {
     id: 'move',
     name: 'Exercise',
-    icon: Dumbbell,
     goal: 'Finish the workout you planned. A brisk walk counts.',
   },
   {
     id: 'tasks',
     name: 'Top 3 priorities',
-    icon: ListChecks,
     goal: 'Write down your three most important tasks. Work through them in order and check off all three.',
   },
   {
     id: 'food',
     name: 'Eat clean & hydrate',
-    icon: Utensils,
     goal: 'Stick to your meal plan and hit your water goal.',
   },
   {
     id: 'learn',
     name: 'Learn & grow',
-    icon: BookOpen,
     goal: 'Make time to read, journal, meditate or practice a skill.',
   },
   {
     id: 'thanks',
     name: 'Practice gratitude',
-    icon: Heart,
     goal: 'Name one thing you appreciate or thank someone who made a difference.',
   },
 ]
@@ -42,24 +34,42 @@ export const habits = [
 export const challenges = [
   {
     name: 'The 04:34 Club',
+    parts: [
+      ['4:34', 'AM wake-up'],
+      ['20', 'min training'],
+    ],
     text: 'Wake up at 4:34 AM and train for at least 20 minutes.',
     tip: 'Pick one morning. Set your alarm across the room and lay out your gear tonight. Run, lift or walk. Choose a later start if you need more sleep.',
     metric: 'Training time (minutes)',
   },
   {
     name: 'The 4:34 Challenge',
+    parts: [
+      ['100', 'air squats'],
+      ['100', 'sit-ups'],
+      ['100', 'burpees'],
+      ['1.34', 'mile run'],
+    ],
     text: 'Do 100 air squats, 100 sit-ups, 100 burpees and a 1.34-mile run.',
     tip: 'Break the reps into sets or spread them over the week. Try step-back burpees and walk the distance if that suits you better.',
     metric: 'Total time (optional)',
   },
   {
     name: 'The 4.34 Ruck',
+    parts: [
+      ['4.34', 'miles on foot'],
+      ['Pack', 'optional'],
+    ],
     text: 'Walk or hike 4.34 miles, with or without a loaded pack.',
     tip: 'Choose a familiar route. Start light and carry only what feels comfortable. No pack? Walk it without weight.',
     metric: 'Pack weight (lb)',
   },
   {
     name: 'The Afterburner',
+    parts: [
+      ['4:34', 'after a workout'],
+      ['1', 'movement'],
+    ],
     text: 'Finish a workout with 4 minutes and 34 seconds of one movement.',
     tip: 'Pick a familiar movement and set a 4:34 timer. Count good reps, take breaks as needed and stop if your form slips.',
     metric: 'Quality reps',

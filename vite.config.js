@@ -16,8 +16,8 @@ export default defineConfig({
         name: 'Daybreak • 31-day reset',
         short_name: 'Daybreak',
         description: 'Your daily habits, workouts and weekly challenges.',
-        theme_color: '#faf9f4',
-        background_color: '#faf9f4',
+        theme_color: '#000000',
+        background_color: '#000000',
         start_url: './',
         display: 'standalone',
         icons: [192, 512].map((size) => ({

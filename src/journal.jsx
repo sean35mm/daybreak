@@ -1,6 +1,6 @@
 import React, { useRef, useState } from 'react'
-import { ArrowRight, Check, Download, PenLine, Upload } from 'lucide-react'
-import { challenges, clock, format, habits, localDate, pad, parseBackup, score, shift } from './reset'
+import { ArrowRight, Check, Download, Upload } from 'lucide-react'
+import { challenges, clock, format, habits, localDate, parseBackup, score, shift } from './reset'
 
 function fieldFor(record, patch) {
   return (key, label, type = 'text', placeholder = '') => {
@@ -149,18 +149,16 @@ export function HabitLog({ habit, plan, day, patch, future }) {
 
 export function Debrief({ day, patch, error }) {
   return (
-    <section className="card debrief">
-      <h2>
-        <PenLine /> Daily debrief
-      </h2>
-      <p>What will you do better tomorrow?</p>
-      <textarea
-        rows="3"
-        aria-label="Daily debrief"
-        placeholder="Tomorrow, I’ll…"
-        value={day.note || ''}
-        onChange={(e) => patch({ note: e.target.value })}
-      />
+    <section className="debrief">
+      <label>
+        Tomorrow I’ll fix
+        <textarea
+          rows="3"
+          placeholder="One thing to do better"
+          value={day.note || ''}
+          onChange={(e) => patch({ note: e.target.value })}
+        />
+      </label>
       <div className="autosave">
         {error ? (
           'Not saved. Export a backup in Settings.'
@@ -207,39 +205,59 @@ export function Progress({ data, current, week, patch, visit }) {
   const scores = days.map(score)
   const slice = scores.slice(i * 7, i * 7 + 7)
   const field = fieldFor(weeks[i], (values) => patch(i, values))
+  const perfect = scores.filter((n) => n === 6).length
   return (
     <div className="columns">
       <aside>
-        <section className="card stack">
-          <h2>Daily scores</h2>
-          <p>
-            {scores.filter((n) => n === 6).length} days at 6/6 · {weeks.filter((w) => w.complete).length} of 4
-            challenges
+        <section>
+          <p className="summary">
+            <strong>{perfect}</strong> {perfect === 1 ? 'day' : 'days'} at 6 of 6.{' '}
+            <strong>{weeks.filter((w) => w.complete).length}</strong> of 4 challenges done.
           </p>
-          <div className="calendar">
+          <div className="suns">
             {scores.map((n, j) => (
               <button
                 key={j}
                 onClick={() => visit(j)}
                 aria-label={`Day ${j + 1}, ${format(shift(plan.start, j))}, ${n} of 6`}
-                className={`${n === 6 ? 'active' : n ? 'partial' : ''} ${j === current ? 'today' : ''}`}
+                className={`${j > current ? 'later' : ''} ${j === current ? 'today' : ''}`}
               >
-                {pad(j + 1)}
-                <small>{j > current && !n ? '–' : `${n}/6`}</small>
+                <svg viewBox="0 0 40 30" aria-hidden="true">
+                  <clipPath id={`horizon-${j}`}>
+                    <path d="M0 0H40V24H0Z" />
+                  </clipPath>
+                  {n > 0 && (
+                    <circle
+                      className={n === 6 ? 'full' : ''}
+                      cx="20"
+                      cy={36 - n * 3.7}
+                      r="10"
+                      clipPath={`url(#horizon-${j})`}
+                    />
+                  )}
+                  <path d="M3 24.5H37" />
+                </svg>
+                <span>{j + 1}</span>
               </button>
             ))}
           </div>
           <small>Tap a day to see its log. A missed day doesn’t reset your progress.</small>
         </section>
-        <section className="card stack">
+        <section className="totals">
           <h2>Habit totals</h2>
-          {habits.map(({ id, name, icon: Icon }) => (
-            <div className="between total" key={id}>
-              <Icon />
-              {name}
-              <strong>{days.filter((d) => d[id]).length} / 31</strong>
-            </div>
-          ))}
+          {habits.map(({ id, name }) => {
+            const total = days.filter((d) => d[id]).length
+            return (
+              <div key={id} style={{ '--v': total / 31 }}>
+                <span>{name}</span>
+                <i />
+                <b>
+                  {total}
+                  <small>/31</small>
+                </b>
+              </div>
+            )
+          })}
         </section>
       </aside>
       <section className="card stack">

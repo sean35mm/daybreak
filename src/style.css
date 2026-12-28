@@ -39,7 +39,7 @@ p, small { color: var(--muted); overflow-wrap: anywhere }
 p { font-size: 15px; line-height: 1.5; text-wrap: pretty }
 small { font-size: 13px; line-height: 1.45 }
 .wrap { width: min(1080px, 92%); margin: auto }
-.between, .actions, .mark, .autosave, .task { display: flex; align-items: center; gap: 10px }
+.between, .actions, .mark, .autosave { display: flex; align-items: center; gap: 10px }
 .between { justify-content: space-between }
 
 header { border-bottom: 1px solid var(--line) }
@@ -88,7 +88,8 @@ main { padding: 24px 0 64px }
 .recover span { min-width: 0; overflow-wrap: anywhere }
 .recover strong { display: block; font-size: 16px; color: var(--fg) }
 .hint { overflow-wrap: anywhere }
-.habit + .text-button { margin-top: 6px; font-weight: 500; font-size: 14px; color: var(--muted) }
+.links { margin-top: 6px }
+.links .text-button { font-weight: 500; font-size: 14px; color: var(--muted) }
 .excuses { display: grid; gap: 14px; font-size: 15px; line-height: 1.5 }
 
 /* Each mark sits at its day (--x, from 0) and its height (--y, from 0 to 1). */
@@ -121,7 +122,27 @@ main { padding: 24px 0 64px }
 .reading .stack { gap: 12px; text-align: center }
 .reading .hint { display: flex; align-items: center; justify-content: center; gap: 8px; color: var(--fg) }
 .reading .hint svg { width: 17px; color: var(--ember); stroke-width: 3 }
-.reading .text-button { align-self: center }
+.reading > .stack .text-button { align-self: center }
+.reader sup button { font: inherit; color: inherit; line-height: 1; display: inline-block; padding: 8px 5px; margin: -14px -5px }
+.reader .marked { text-decoration: underline var(--ember) 2px; text-underline-offset: 5px }
+.reader span { cursor: pointer; -webkit-tap-highlight-color: #dd4f2b33 }
+blockquote { margin: 0; padding-left: 14px; border-left: 2px solid var(--ember); line-height: 1.55; overflow-wrap: anywhere }
+.voice { display: flex; align-items: center; gap: 8px; font-size: 15px }
+.voice span { flex: 1 }
+.voice small { display: block }
+.voice .round:first-child { background: var(--raised); flex-shrink: 0; margin: 0 4px 0 0 }
+.voice .round:last-child { flex-shrink: 0; background: none; color: var(--muted); margin: 0 }
+.recording span { font-variant-numeric: tabular-nums; font-weight: 400 }
+.recording svg, .dot { color: var(--sun) }
+.recording svg { fill: currentColor; width: 15px }
+.dot { width: 13px; height: 13px; border-radius: 50%; background: currentColor }
+.notes button { display: block; width: 100%; text-align: left; font-weight: 400; padding: 16px 0; border-bottom: 1px solid var(--line) }
+.notes button > * { display: block; overflow-wrap: anywhere }
+.notes strong { font-size: 17px }
+.notes q { quotes: none; color: var(--muted); margin-top: 3px; line-height: 1.5; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden }
+.notes span { margin-top: 6px; line-height: 1.5; white-space: pre-wrap }
+.notes small { margin-top: 6px }
+.notes small svg { display: inline; width: 14px; height: 14px; vertical-align: -2px }
 
 .columns, .grid, aside { display: grid; gap: var(--gap); min-width: 0 }
 .columns { grid-template-columns: 1.5fr 1fr; column-gap: 56px; align-items: start; margin-top: 20px }
@@ -129,22 +150,58 @@ main { padding: 24px 0 64px }
 .stack, .sheet { display: flex; flex-direction: column; gap: 17px; min-width: 0 }
 .card { background: var(--panel); border-radius: 26px; padding: 22px; min-width: 0 }
 
-.habit { display: flex; align-items: center }
+.habit { display: flex; align-items: flex-start }
 .habit + .habit { border-top: 1px solid var(--line) }
-.toggle { flex: 1; justify-content: flex-start; gap: 16px; text-align: left; min-height: 68px }
+.toggle { width: 46px; height: 68px; justify-content: flex-start; flex-shrink: 0 }
 .toggle:disabled { opacity: 1 }
 .toggle:disabled i { opacity: .4 }
-.toggle i {
+.toggle i, .box i {
   width: 30px; height: 30px; border-radius: 50%; border: 1.5px solid #6d6962; display: grid; place-items: center;
   flex-shrink: 0; transition: background-color .25s, border-color .25s;
 }
-.toggle[aria-checked=true] i { background: var(--ember); border-color: var(--ember) }
+[aria-checked=true] > i { background: var(--ember); border-color: var(--ember) }
 .toggle i svg { width: 17px; stroke-width: 3 }
-.toggle > span { min-width: 0 }
-.toggle strong, .toggle small { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
-.toggle strong { font-size: 17px }
-.toggle small { font-size: 14px; font-weight: 400 }
-.more { width: 48px; height: 60px; margin-right: -14px; color: var(--muted); flex-shrink: 0 }
+.what { flex: 1; min-width: 0; min-height: 68px; padding: 12px 0; text-align: left; font-weight: 400 }
+button.what { justify-content: space-between }
+button.what > span { min-width: 0 }
+.what > svg { color: var(--muted); margin-right: 2px }
+.what strong, .what small { display: block }
+.what strong { font-size: 17px }
+.what small { font-size: 14px }
+.side { flex-shrink: 0; margin: 12px 0 0 10px; min-height: 44px; font-size: 14px }
+.side.subtle { padding: 0 14px }
+.minutes { display: flex; align-items: center; gap: 6px; color: var(--muted) }
+.minutes input:not([type=checkbox]) { width: 54px; min-height: 44px; padding: 0 4px; margin: 0; text-align: center; color: var(--fg); appearance: textfield }
+.minutes input::-webkit-inner-spin-button { display: none }
+
+/* The hidden copy of the text sets the height, so the field grows as it's written in. */
+.write { display: grid; min-width: 0; font-size: 16px; font-weight: 400; line-height: 1.4 }
+.write::after { content: attr(data-value) ' '; visibility: hidden; white-space: pre-wrap; overflow-wrap: anywhere }
+.write::after, .write textarea { grid-area: 1 / 1; min-width: 0; padding: 4px 0; font: inherit; line-height: inherit }
+.write textarea {
+  min-height: 0; margin: 0; border: 0; border-radius: 0; background: none; resize: none; overflow: hidden; overflow-wrap: anywhere;
+}
+.write textarea:focus { outline: none; box-shadow: 0 1px var(--fg) }
+
+.priorities { margin-top: 4px }
+.priority { display: flex; align-items: flex-start }
+.priority .write { flex: 1; padding: 7px 0 }
+.box { width: 36px; height: 44px; justify-content: flex-start; flex-shrink: 0 }
+.box i { width: 22px; height: 22px; border-radius: 7px }
+.box i svg { width: 14px; stroke-width: 3.4 }
+.finished textarea { color: var(--muted); text-decoration: line-through }
+.remove { width: 44px; height: 44px; flex-shrink: 0; color: var(--muted); visibility: hidden }
+.remove svg { width: 17px }
+.priority:focus-within .remove { visibility: visible }
+
+.ahead { margin: 10px 0 6px }
+.ahead label { display: flex; gap: 14px; padding: 11px 0; border-bottom: 1px solid var(--line) }
+.ahead label > span:first-child { width: 96px; flex-shrink: 0; font-size: 15px; line-height: 1.4; padding-top: 4px }
+.ahead label svg { display: inline; width: 14px; height: 14px; stroke-width: 3; color: var(--ember); vertical-align: -1px }
+.ahead small { display: block; font-weight: 400 }
+.ahead .write { flex: 1 }
+.goals label { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 15px }
+.goals label > input:not([type=checkbox]) { width: 136px; flex-shrink: 0; margin: 0 }
 
 .challenge { display: flex; flex-direction: column }
 .kicker { font-size: 14px }
@@ -210,10 +267,8 @@ details p { margin-top: 8px }
 .subtle { background: var(--raised) }
 .mark { cursor: pointer; min-height: 54px; font-size: 16px; padding: 0 16px; border-radius: 16px; background: var(--raised) }
 .text-button { align-self: start; min-height: 40px; text-decoration: underline; text-underline-offset: 4px }
-.actions button, .task label { flex: 1 }
+.actions button { flex: 1 }
 .actions button { padding: 0 8px }
-.task { align-items: end; gap: 14px }
-.task input[type=checkbox] { margin-bottom: 11px }
 .calendar { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 5px }
 .calendar button { flex-direction: column; background: var(--raised); padding: 9px 0; gap: 2px; border-radius: 11px }
 .calendar small { font-size: 10.5px; font-weight: 400 }
@@ -236,9 +291,9 @@ body:has(dialog[open]) { overflow: hidden }
 .sheet .label { font-size: 14px; color: var(--muted) }
 
 @media (hover: hover) {
-  nav button:hover, .more:hover { color: var(--fg) }
+  nav button:hover, .remove:hover { color: var(--fg) }
   .round:hover, .suns button:hover { background: var(--raised) }
-  .toggle:enabled:hover i { border-color: var(--fg) }
+  :is(.toggle, .box):enabled:hover i { border-color: var(--fg) }
   .cta:hover, .subtle:hover, .calendar button:not(.active):hover { background: #36332e }
   .complete .cta:hover { background: #a42b18 }
   .primary:hover { background: #fff }

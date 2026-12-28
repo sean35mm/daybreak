@@ -9,12 +9,10 @@ export const habits = [
   {
     id: 'move',
     name: 'Exercise',
-    goal: 'Finish the workout you planned. A brisk walk counts.',
   },
   {
     id: 'tasks',
-    name: 'Top 3 priorities',
-    goal: 'Write down your three most important tasks. Work through them in order and check off all three.',
+    name: 'Priorities',
   },
   {
     id: 'food',
@@ -24,12 +22,10 @@ export const habits = [
   {
     id: 'learn',
     name: 'Learn & grow',
-    goal: 'Make time to read, journal, meditate or practice a skill. Your Bible chapter counts.',
   },
   {
     id: 'thanks',
     name: 'Practice gratitude',
-    goal: 'Name one thing you appreciate or thank someone who made a difference.',
   },
 ]
 
@@ -106,12 +102,13 @@ export function clock(time) {
 }
 
 export const pad = (n) => String(n).padStart(2, '0')
-export const score = (day) => habits.filter((h) => day[h.id]).length
-export const missed = (day) => habits.filter((h) => !day[h.id])
-export function listHabits(items) {
+// Hidden habits keep their history but don't count toward the day.
+export const shownHabits = (plan) => habits.filter((h) => !plan['hide-' + h.id])
+export const score = (day, plan) => shownHabits(plan).filter((h) => day[h.id]).length
+export const missed = (day, plan) => shownHabits(plan).filter((h) => !day[h.id])
+export function listHabits(items, plan) {
   const names = items.map((h) => h.name)
-  if (names.length === habits.length) return 'all six habits'
-  if (names.length > 3) return `${names.length} habits`
+  if (names.length > 3) return `${names.length === shownHabits(plan).length ? 'all ' : ''}${names.length} habits`
   return names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0]
 }
 export const storageKey = 'daybreak.v1'
@@ -119,11 +116,60 @@ export const storageKey = 'daybreak.v1'
 export function fresh() {
   return {
     version: 1,
-    plan: { start: '', alarm: '06:00', workout: '20', waterGoal: '64', reading: '10' },
+    plan: { start: '', alarm: '06:00', workout: '20', waterGoal: '64' },
     days: Array.from({ length: 31 }, () => ({})),
     weeks: Array.from({ length: 5 }, () => ({})),
     bible: { read: 0, date: '' },
+    priorities: [],
+    notes: {},
   }
+}
+
+const oldPlan = {
+  promise: 'I can count on myself to',
+  training: 'Training',
+  backup: 'Backup workout',
+  obstacle: 'Biggest obstacle',
+  meals: 'Meals',
+  book: 'Reading',
+  ritual: 'Gratitude',
+  placement: 'Alarm goes',
+  priorities: 'Choosing priorities',
+}
+
+// The plan used to be a long form, and priorities and workout notes belonged to a single day.
+// Written answers become one note, and the latest unfinished priorities become the lasting list.
+function simplify(data) {
+  const { reading, ...plan } = data.plan
+  const notes = []
+  for (const [key, label] of Object.entries(oldPlan)) {
+    if (plan[key]) notes.push(`${label}: ${plan[key]}`)
+    delete plan[key]
+  }
+  if (notes.length) plan.notes = notes.join('\n')
+  const latest = data.days.findLast((d) => d.task1 || d.task2 || d.task3) || {}
+  const priorities = [1, 2, 3]
+    .filter((i) => latest['task' + i] && !latest['done' + i])
+    .map((i) => ({ text: latest['task' + i], done: '' }))
+  const days = data.days.map(({ trainingNotes, ...day }) =>
+    trainingNotes ? { ...day, activity: [day.activity, trainingNotes].filter(Boolean).join('\n') } : day,
+  )
+  return { ...data, plan, days, priorities }
+}
+
+function validNote([key, note]) {
+  const [at, verse] = key.split(':').map(Number)
+  return (
+    Number.isInteger(at) &&
+    at >= 0 &&
+    at < chapterCount &&
+    Number.isInteger(verse) &&
+    verse >= 0 &&
+    typeof note?.text === 'string' &&
+    typeof note.quote === 'string' &&
+    Array.isArray(note.voices) &&
+    note.voices.every((v) => typeof v?.id === 'string' && Number.isInteger(v.seconds) && !isNaN(Date.parse(v.date)))
+  )
 }
 
 export function parseBackup(text) {
@@ -147,12 +193,18 @@ export function parseBackup(text) {
       (!Number.isInteger(data.bible.read) ||
         data.bible.read < 0 ||
         data.bible.read > chapterCount ||
-        typeof data.bible.date !== 'string'))
+        typeof data.bible.date !== 'string')) ||
+    (data.priorities &&
+      (!Array.isArray(data.priorities) ||
+        !data.priorities.every((p) => record(p) && typeof p.text === 'string' && typeof p.done === 'string'))) ||
+    (data.notes && !Object.entries(data.notes).every(validNote))
   ) {
     throw new Error('Invalid Daybreak backup')
   }
-  if (data.bible) return data
+  data.notes ??= {}
+  if (data.priorities) return data
+  if (data.bible) return simplify(data)
   // Older versions made install day Day 1. If nothing was logged, wait for Start Day 1 instead.
   const used = [...data.days, ...data.weeks].some((log) => Object.values(log).some(Boolean))
-  return { ...data, plan: { ...data.plan, start: used ? data.plan.start : '' }, bible: fresh().bible }
+  return simplify({ ...data, plan: { ...data.plan, start: used ? data.plan.start : '' }, bible: fresh().bible })
 }

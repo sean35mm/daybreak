@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react'
-import { ArrowRight, Check, Download, Upload } from 'lucide-react'
+import { Check, Download, Upload } from 'lucide-react'
 import {
   challenges,
   clock,
@@ -11,7 +11,10 @@ import {
   pad,
   parseBackup,
   score,
+  shift,
+  shownHabits,
 } from './reset'
+import { packVoices, unpackVoices } from './voice'
 
 function fieldFor(record, patch) {
   return (key, label, type = 'text', placeholder = '') => {
@@ -33,6 +36,15 @@ function fieldFor(record, patch) {
       </label>
     )
   }
+}
+
+// A text field that sits in the page and grows with what's written.
+export function Write({ value = '', change, ...props }) {
+  return (
+    <span className="write" data-value={value}>
+      <textarea rows="1" value={value} onChange={(e) => change(e.target.value)} {...props} />
+    </span>
+  )
 }
 
 function MealGuide() {
@@ -66,13 +78,13 @@ function ReasonOrExcuse() {
   )
 }
 
-export function Recovery({ i, day, patch, visit, excuses }) {
+export function Recovery({ i, day, plan, patch, visit, excuses }) {
   const field = fieldFor(day, patch)
-  const misses = missed(day)
+  const misses = missed(day, plan)
   return (
     <>
       <p>
-        {misses.length ? `You missed ${listHabits(misses)} on Day ${i + 1}. ` : ''}One miss doesn’t erase the
+        {misses.length ? `You missed ${listHabits(misses, plan)} on Day ${i + 1}. ` : ''}One miss doesn’t erase the
         work. Leave the box empty, change one thing and get back to it today.
       </p>
       {field('cause', 'What got in the way?', 'note', 'The plan, the schedule or an excuse?')}
@@ -109,7 +121,6 @@ export function Excuses({ plan, change }) {
           </div>
         ))}
       </dl>
-      {plan.backup && <div className="hint">Your backup workout: {plan.backup}</div>}
       <ReasonOrExcuse />
       {field('excuse', 'The excuse I use most', 'note', 'Write it before it shows up')}
       {field('response', 'My answer to it', 'note')}
@@ -117,18 +128,16 @@ export function Excuses({ plan, change }) {
   )
 }
 
-export function HabitLog({ habit, plan, day, patch, future }) {
+export function HabitLog({ habit, plan, change, day, patch, future }) {
   const field = fieldFor(day, patch)
+  const goal = fieldFor(plan, change)
   const { id } = habit
   return (
     <>
       <p>{habit.goal}</p>
       {id === 'wake' && (
         <>
-          <div className="hint">
-            Target: {clock(plan.alarm)} · {plan.placement || 'Set your phone alarm across the room.'}
-          </div>
-          {field('time', 'Actual wake-up', 'time')}
+          {field('time', 'I got up at', 'time')}
           {!future && (
             <button
               className="text-button"
@@ -137,77 +146,16 @@ export function HabitLog({ habit, plan, day, patch, future }) {
               Use current time
             </button>
           )}
-        </>
-      )}
-      {id === 'move' && (
-        <>
-          <div className="hint">
-            {plan.workout || 20} min · {plan.training || 'Choose a time and place in My plan.'}
-            <br />
-            Backup: {plan.backup || 'Walk or do gentle mobility work.'}
-          </div>
-          {field('activity', 'Workout', 'text', 'Walk, run, strength…')}
-          {field('minutes', 'Minutes', 'number')}
-          {field('trainingNotes', 'Training notes', 'note', 'Distance, sets, reps or how you felt…')}
-          <details>
-            <summary>Need a no-equipment workout?</summary>
-            <p>
-              Try a 5-minute easy walk, 10 minutes at a brisk pace and 5 minutes easy. Or alternate
-              comfortable rounds of chair squats, wall push-ups and marching in place. Rest as needed. If
-              you’re sick or hurt, prioritize recovery.
-            </p>
-          </details>
-        </>
-      )}
-      {id === 'tasks' && (
-        <>
-          {plan.priorities && <div className="hint">Planning time: {plan.priorities}</div>}
-          {[1, 2, 3].map((i) => (
-            <div className="task" key={i}>
-              <input
-                type="checkbox"
-                disabled={future}
-                aria-label={`Finish priority ${i}`}
-                checked={!!day['done' + i]}
-                onChange={(e) => patch({ ['done' + i]: e.target.checked })}
-              />
-              {field('task' + i, `Priority ${i}`)}
-            </div>
-          ))}
+          {goal('alarm', 'My target', 'time')}
+          <small>Set the alarm on your phone. Daybreak tracks it but won’t ring.</small>
         </>
       )}
       {id === 'food' && (
         <>
-          {plan.meals && <div className="hint">{plan.meals}</div>}
-          {field('water', `Water (oz) · Goal: ${plan.waterGoal || 64} oz`, 'number')}
-          <div className="actions">
-            {[8, 16, 24].map((n) => (
-              <button
-                key={n}
-                className="subtle"
-                onClick={() => patch({ water: String(Number(day.water || 0) + n) })}
-              >
-                + {n} oz
-              </button>
-            ))}
-          </div>
+          {field('water', 'Water today (oz)', 'number')}
+          {goal('waterGoal', 'My daily goal (oz)', 'number', '64')}
           {field('foodNotes', 'Meal notes', 'note', 'What did you eat? What’s ready for tomorrow?')}
           <MealGuide />
-        </>
-      )}
-      {id === 'learn' && (
-        <>
-          <div className="hint">
-            {plan.reading || 10} min · {plan.book || 'Choose a book or skill you want to explore.'}
-          </div>
-          {field('studyTime', 'Minutes', 'number')}
-          {field('lesson', 'What stuck with you?', 'note')}
-        </>
-      )}
-      {id === 'thanks' && (
-        <>
-          {plan.ritual && <div className="hint">{plan.ritual}</div>}
-          {field('reflection', 'Today I’m grateful for…', 'note')}
         </>
       )}
       {!future && (
@@ -312,7 +260,7 @@ function Trends({ plan, days, current }) {
   const workoutText = `${sum.toLocaleString()} minutes over ${workouts.length} ${workouts.length === 1 ? 'workout' : 'workouts'}, ${Math.round(sum / workouts.length)} on average.`
   return (
     <>
-      <section className="trend">
+      <section className="trend" hidden={plan['hide-wake']}>
         <h2>Wake-ups</h2>
         {wakes.length ? (
           <>
@@ -327,10 +275,10 @@ function Trends({ plan, days, current }) {
             <small>Higher is earlier. The dashed line is your {clock(plan.alarm)} target.</small>
           </>
         ) : (
-          <p>No times yet. On Today, tap the arrow next to Wake up early and add when you got up.</p>
+          <p>No times yet. On Today, tap Wake up early and add when you got up.</p>
         )}
       </section>
-      <section className="trend">
+      <section className="trend" hidden={plan['hide-move']}>
         <h2>Workouts</h2>
         {workouts.length ? (
           <>
@@ -345,7 +293,7 @@ function Trends({ plan, days, current }) {
             <small>The dashed line is your {goal}-minute goal. Red means you checked the habit off.</small>
           </>
         ) : (
-          <p>No minutes yet. On Today, tap the arrow next to Exercise and add your workout.</p>
+          <p>No minutes yet. On Today, add your minutes next to Exercise.</p>
         )}
       </section>
     </>
@@ -355,16 +303,17 @@ function Trends({ plan, days, current }) {
 export function Progress({ data, current, week, patch, visit }) {
   const [i, setWeek] = useState(week)
   const { plan, days, weeks } = data
-  const scores = days.map(score)
+  const scores = days.map((day) => score(day, plan))
+  const all = shownHabits(plan).length
   const slice = scores.slice(i * 7, i * 7 + 7)
   const field = fieldFor(weeks[i], (values) => patch(i, values))
-  const perfect = scores.filter((n) => n === 6).length
+  const perfect = scores.filter((n) => n === all).length
   return (
     <div className="columns">
       <aside>
         <section>
           <p className="summary">
-            <strong>{perfect}</strong> {perfect === 1 ? 'day' : 'days'} at 6 of 6.{' '}
+            <strong>{perfect}</strong> {perfect === 1 ? 'day' : 'days'} at {all} of {all}.{' '}
             <strong>{weeks.filter((w) => w.complete).length}</strong> of 4 challenges done.
           </p>
           <div className="suns">
@@ -373,7 +322,7 @@ export function Progress({ data, current, week, patch, visit }) {
                 key={j}
                 disabled={!plan.start}
                 onClick={() => visit(j)}
-                aria-label={`Day ${j + 1}, ${plan.start ? `${dayLabel(plan.start, j)}, ` : ''}${n} of 6`}
+                aria-label={`Day ${j + 1}, ${plan.start ? `${dayLabel(plan.start, j)}, ` : ''}${n} of ${all}`}
                 className={`${j > current ? 'later' : ''} ${j === current ? 'today' : ''}`}
               >
                 <svg viewBox="0 0 40 30" aria-hidden="true">
@@ -382,9 +331,9 @@ export function Progress({ data, current, week, patch, visit }) {
                   </clipPath>
                   {n > 0 && (
                     <circle
-                      className={n === 6 ? 'full' : ''}
+                      className={n === all ? 'full' : ''}
                       cx="20"
-                      cy={36 - n * 3.7}
+                      cy={36 - (n / all) * 22.2}
                       r="10"
                       clipPath={`url(#horizon-${j})`}
                     />
@@ -399,7 +348,7 @@ export function Progress({ data, current, week, patch, visit }) {
         </section>
         <section className="totals">
           <h2>Habit totals</h2>
-          {habits.map(({ id, name }) => {
+          {shownHabits(plan).map(({ id, name }) => {
             const total = days.filter((d) => d[id]).length
             return (
               <div key={id} style={{ '--v': total / 31 }}>
@@ -426,7 +375,7 @@ export function Progress({ data, current, week, patch, visit }) {
           ))}
         </select>
         <div className="hint">
-          {slice.filter((n) => n === 6).length} of {slice.length} days at 6/6
+          {slice.filter((n) => n === all).length} of {slice.length} days at {all}/{all}
           {i < 4 && ` · Challenge ${weeks[i].complete ? 'complete' : 'open'}`}
         </div>
         {days.slice(i * 7, i * 7 + 7).map(
@@ -451,78 +400,104 @@ export function Progress({ data, current, week, patch, visit }) {
   )
 }
 
-export function Plan({ plan, change, start, startOver, excuses }) {
+export function Plan({ plan, days, current, change, write }) {
+  const [all, showAll] = useState(false)
   const field = fieldFor(plan, change)
+  const first = Math.max(0, current)
+  const ahead = days.map((day, i) => ({ day, i })).slice(first, all ? 31 : first + 7)
+  function name(i) {
+    if (!plan.start) return `Day ${i + 1}`
+    if (i === current) return 'Today'
+    if (i === current + 1) return 'Tomorrow'
+    return new Date(shift(plan.start, i)).toLocaleDateString('en-US', { timeZone: 'UTC', weekday: 'long' })
+  }
+  return (
+    <div className="columns">
+      <section>
+        <h2>Workouts</h2>
+        <p>{ahead.length ? 'Write as much or as little as you like. Each one shows up on its day.' : 'Your 31 days are done.'}</p>
+        <div className="ahead">
+          {ahead.map(({ day, i }) => (
+            <label key={i}>
+              <span>
+                {name(i)} {day.move && <Check aria-label="Done" />}
+                {plan.start && <small>{dayLabel(plan.start, i)}</small>}
+              </span>
+              <Write value={day.activity} change={(activity) => write(i, { activity })} placeholder="Add a workout" />
+            </label>
+          ))}
+        </div>
+        {!all && first + 7 < 31 && (
+          <button className="text-button" onClick={() => showAll(true)}>
+            Show all days
+          </button>
+        )}
+        <details>
+          <summary>Need a no-equipment workout?</summary>
+          <p>
+            Try a 5-minute easy walk, 10 minutes at a brisk pace and 5 minutes easy. Or alternate comfortable
+            rounds of chair squats, wall push-ups and marching in place. Rest as needed. If you’re sick or hurt,
+            prioritize recovery.
+          </p>
+        </details>
+      </section>
+      <aside>
+        <section className="card stack goals">
+          <h2>Daily goals</h2>
+          {field('alarm', 'Wake up by', 'time')}
+          {field('workout', 'Exercise (min)', 'number', '20')}
+          {field('waterGoal', 'Water (oz)', 'number', '64')}
+        </section>
+        <section className="debrief">{field('notes', 'Notes', 'note', 'Anything you want to remember')}</section>
+      </aside>
+    </div>
+  )
+}
+
+export function ChooseHabits({ plan, change }) {
+  const last = shownHabits(plan).length === 1
   return (
     <>
-      <p>Pick realistic targets. Changes save on this device as you go.</p>
-      <div className="grid plan">
-        <section className="card stack">
-          <h2>My reset</h2>
-          {plan.start ? (
-            <>
-              {field('start', 'Day 1 date', 'date')}
-              <small>Changing the date moves all 31 days together. Your logs stay with their day numbers.</small>
-              <button className="text-button" onClick={startOver}>
-                Start over
-              </button>
-            </>
-          ) : (
-            <>
-              <button className="primary" onClick={start}>
-                Start Day 1
-              </button>
-              <small>Tap it the morning you begin. Fill in the rest of your plan first if you like.</small>
-            </>
-          )}
-          {field('alarm', 'Wake-up target', 'time')}
-          <small>Set the alarm on your phone. Daybreak tracks it but won’t ring.</small>
-          {field('placement', 'Where will the alarm go?', 'text', 'Across the room')}
-          {field('promise', 'What can I count on myself to do?', 'note')}
-        </section>
-        <section className="card stack">
-          <h2>Training & priorities</h2>
-          {field('workout', 'Daily movement (minutes)', 'number', '20')}
-          {field('training', 'When and where will I train?', 'text', 'Before work, at home')}
-          {field('backup', 'My backup workout', 'text', 'A brisk walk after lunch')}
-          {field('priorities', 'When will I choose my top three?', 'text', 'The night before')}
-          {field('obstacle', 'My biggest obstacle and how I’ll respond', 'note')}
-          <button className="subtle" onClick={excuses}>
-            Excuses and answers <ArrowRight />
-          </button>
-        </section>
-        <section className="card stack">
-          <h2>Nutrition & growth</h2>
-          {field('waterGoal', 'Daily water target (oz)', 'number', '64')}
-          {field(
-            'meals',
-            'My meal plan',
-            'note',
-            'What to add, what to cut, and a plan for my hardest meal…',
-          )}
-          <MealGuide />
-          {field('reading', 'Daily learning (minutes)', 'number', '10')}
-          {field('book', 'My first book or skill and when I’ll practice')}
-          {field('ritual', 'How and when will I show gratitude?')}
-        </section>
-        <section className="card stack">
-          <h2>Day 31 reflection</h2>
-          {field('excuses', 'Which excuses can I leave behind?', 'note')}
-          {field('proof', 'What did I prove to myself?', 'note')}
-          {field('difference', 'Which habit made the biggest difference?', 'note')}
-          {field('continue', 'On Day 32, what will I keep or improve?', 'note')}
-        </section>
-      </div>
+      <p>Today and your score only count the habits you turn on. Hidden ones keep their history.</p>
+      {habits.map(({ id, name }) => {
+        const on = !plan['hide-' + id]
+        return (
+          <label className="mark" key={id}>
+            <input type="checkbox" checked={on} disabled={on && last} onChange={() => change({ ['hide-' + id]: on })} />
+            {name}
+          </label>
+        )
+      })}
     </>
   )
 }
 
-export function Preferences({ data, restore, plan }) {
+export function Reflection({ plan, change }) {
+  const field = fieldFor(plan, change)
+  return (
+    <>
+      {field('excuses', 'Which excuses can I leave behind?', 'note')}
+      {field('proof', 'What did I prove to myself?', 'note')}
+      {field('difference', 'Which habit made the biggest difference?', 'note')}
+      {field('continue', 'On Day 32, what will I keep or improve?', 'note')}
+    </>
+  )
+}
+
+export function Preferences({ data, restore, change, startOver }) {
+  const field = fieldFor(data.plan, change)
   const input = useRef(null)
   const [error, setError] = useState('')
-  function download() {
+  async function download() {
+    setError('')
+    let voices
+    try {
+      voices = await packVoices(data.notes)
+    } catch {
+      return setError('Couldn’t read your voice notes, so nothing was exported. Try again.')
+    }
     const link = document.createElement('a')
-    link.href = URL.createObjectURL(new Blob([JSON.stringify(data)], { type: 'application/json' }))
+    link.href = URL.createObjectURL(new Blob([JSON.stringify({ ...data, voices })], { type: 'application/json' }))
     link.download = `daybreak-${localDate()}.json`
     link.click()
     setTimeout(() => URL.revokeObjectURL(link.href), 30000)
@@ -532,20 +507,34 @@ export function Preferences({ data, restore, plan }) {
     if (!file) return
     e.target.value = ''
     setError('')
+    let next
+    let voices
     try {
-      const next = parseBackup(await file.text())
-      const from = next.plan.start ? `with Day 1 on ${dayLabel(next.plan.start, 0)}` : 'that hasn’t started yet'
-      if (confirm(`Replace everything here with your backup ${from}?`))
-        restore(next)
+      ;({ voices = {}, ...next } = parseBackup(await file.text()))
     } catch {
-      setError('Couldn’t read this backup. Choose a Daybreak JSON file.')
+      return setError('Couldn’t read this backup. Choose a Daybreak JSON file.')
+    }
+    try {
+      const from = next.plan.start ? `with Day 1 on ${dayLabel(next.plan.start, 0)}` : 'that hasn’t started yet'
+      if (!confirm(`Replace everything here with your backup ${from}?`)) return
+      const clean = await unpackVoices(voices, next.notes)
+      restore(next)
+      clean().catch(() => {})
+    } catch {
+      setError('Couldn’t save the voice notes in this backup, so nothing was replaced.')
     }
   }
   return (
     <>
-      <button className="subtle" onClick={plan}>
-        My plan & daily goals <ArrowRight />
-      </button>
+      {data.plan.start && (
+        <>
+          {field('start', 'Day 1 date', 'date')}
+          <small>Changing the date moves all 31 days together. Your logs stay with their day numbers.</small>
+          <button className="text-button" onClick={startOver}>
+            Start over
+          </button>
+        </>
+      )}
       <h3>Install on your phone</h3>
       <p>
         On iPhone, open in Safari, tap Share, then Add to Home Screen. Turn on Open as Web App if prompted. On
@@ -553,8 +542,8 @@ export function Preferences({ data, restore, plan }) {
       </p>
       <h3>Your data</h3>
       <p>
-        Logs stay in this browser or installed app. They don’t sync. Install before you start, and export a
-        backup before switching devices, clearing storage or moving to another address.
+        Logs stay in this browser or installed app. They don’t sync. A backup includes your
+        Bible notes and recordings. Install before you start, and export one before switching devices, clearing storage or moving to another address.
       </p>
       <div className="actions">
         <button className="subtle" onClick={download}>

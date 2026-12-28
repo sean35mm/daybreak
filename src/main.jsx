@@ -28,11 +28,26 @@ import {
   parseBackup,
   score,
   shift,
+  shownHabits,
   storageKey,
 } from './reset'
-import { ChallengeLog, Debrief, Excuses, HabitLog, Plan, Preferences, Progress, Recovery } from './journal'
+import {
+  ChallengeLog,
+  ChooseHabits,
+  Debrief,
+  Excuses,
+  HabitLog,
+  Plan,
+  Preferences,
+  Progress,
+  Recovery,
+  Reflection,
+  Write,
+} from './journal'
 import { Reading } from './reading'
-import { locate } from './bible'
+import { chapterCount, locate } from './bible'
+import { Sheet } from './sheet'
+import { deleteVoice, putVoice } from './voice'
 
 const tabs = [
   ['Today', Sun],
@@ -41,40 +56,6 @@ const tabs = [
   ['Progress', ChartNoAxesColumn],
   ['My plan', NotebookPen],
 ]
-
-function Sheet({ title, close, children }) {
-  const ref = useRef(null)
-  useEffect(() => {
-    const dialog = ref.current
-    dialog.showModal()
-    dialog.focus()
-    return () => dialog.close()
-  }, [])
-  return (
-    <dialog
-      ref={ref}
-      tabIndex={-1}
-      onCancel={close}
-      aria-labelledby="sheet-title"
-      onClick={(e) => {
-        if (e.target === ref.current) close()
-      }}
-    >
-      <div className="sheet">
-        <div className="between">
-          <h2 id="sheet-title">{title}</h2>
-          <button className="round" aria-label="Close" onClick={close}>
-            <X />
-          </button>
-        </div>
-        {children}
-        <button className="primary" onClick={close}>
-          Done
-        </button>
-      </div>
-    </dialog>
-  )
-}
 
 function ChallengeCard({ week, completed, open }) {
   const challenge = challenges[week]
@@ -122,49 +103,153 @@ function Scene({ count, children }) {
   )
 }
 
-function HabitList({ day, plan, patch, open, excuses, future }) {
-  const tasks = [1, 2, 3].filter((i) => day['done' + i]).length
-  const workout = [day.activity, day.minutes && `${day.minutes} min`].filter(Boolean).join(', ')
-  const info = [
-    day.time ? `Up at ${clock(day.time)}` : `Target ${clock(plan.alarm)}, no snooze`,
-    workout || `${plan.workout || 20} minutes of movement`,
-    day.tasks ? 'All three finished' : tasks ? `${tasks} of 3 complete` : 'Pick your top three',
-    day.food ? 'Meals and water on plan' : `${day.water || 0} of ${plan.waterGoal || 64} oz water`,
-    day.studyTime
-      ? `${day.studyTime} min logged`
-      : day.chapter
-        ? `Read ${day.chapter}`
-        : `${plan.reading || 10} min, read or journal`,
-    day.reflection || 'Name one good thing',
-  ]
+// Open priorities stay until they're finished. A finished one stays crossed out for the rest of that day.
+function Priorities({ items, today, change, finish }) {
+  const rows = items.map((item, i) => ({ ...item, i })).filter((p) => !p.done || p.done === today)
+  // The empty row at the end becomes a new priority as soon as something is typed in it.
+  if (rows.filter((p) => !p.done).length < 3 && rows.every((p) => p.text))
+    rows.push({ text: '', done: '', i: items.length })
+  const remove = (i) => change(items.filter((_, n) => n !== i))
+  function write(i, value) {
+    const text = value.replace(/\n/g, ' ')
+    change(i === items.length ? [...items, { text, done: '' }] : items.map((p, n) => (n === i ? { ...p, text } : p)))
+  }
+  // Keeps the cursor in the field, so an emptied row isn't removed while its button is being tapped.
+  const hold = (e) => e.preventDefault()
   return (
-    <section aria-label="Daily habits">
-      {habits.map(({ name, id }, i) => (
-        <div className="habit" key={id}>
+    <div className="priorities">
+      {rows.map(({ text, done, i }) => (
+        <div className={`priority ${done ? 'finished' : ''}`} key={i}>
           <button
-            className="toggle"
+            className="box"
             role="checkbox"
-            aria-checked={!!day[id]}
-            aria-label={name}
-            disabled={future}
-            onClick={() => patch({ [id]: !day[id] })}
+            aria-checked={!!done}
+            aria-label={`Finish ${text || 'priority'}`}
+            disabled={!text.trim()}
+            onMouseDown={hold}
+            onClick={() => finish(i)}
           >
-            <i>{day[id] && <Check />}</i>
-            <span>
-              <strong>{name}</strong>
-              <small>{info[i]}</small>
-            </span>
+            <i>{done && <Check />}</i>
           </button>
-          <button className="more" onClick={() => open(i)} aria-label={`Log ${name}`}>
-            <ChevronRight />
-          </button>
+          <Write
+            value={text}
+            change={(value) => write(i, value)}
+            placeholder="Add a priority"
+            aria-label={text ? 'Priority' : 'Add a priority'}
+            enterKeyHint="done"
+            onKeyDown={(e) => e.key === 'Enter' && e.target.blur()}
+            onBlur={() => i < items.length && !text.trim() && remove(i)}
+          />
+          {text && (
+            <button className="remove" aria-label={`Remove ${text}`} onMouseDown={hold} onClick={() => remove(i)}>
+              <X />
+            </button>
+          )}
         </div>
       ))}
-      {!future && score(day) < 6 && (
-        <button className="text-button" onClick={excuses}>
-          Talking yourself out of it?
+    </div>
+  )
+}
+
+function HabitList({ day, plan, patch, open, read, chapter, priorities, finished, excuses, choose, future }) {
+  const row = (id, content) => {
+    if (plan['hide-' + id]) return null
+    const { name } = habits.find((h) => h.id === id)
+    return (
+      <div className="habit">
+        <button
+          className="toggle"
+          role="checkbox"
+          aria-checked={!!day[id]}
+          aria-label={name}
+          disabled={future}
+          onClick={() => patch({ [id]: !day[id] })}
+        >
+          <i>{day[id] && <Check />}</i>
         </button>
-      )}
+        {content(name)}
+      </div>
+    )
+  }
+  const link = (info, onClick, arrow = true) => (name) => (
+    <button className="what" onClick={onClick}>
+      <span>
+        <strong>{name}</strong>
+        <small>{info}</small>
+      </span>
+      {arrow && <ChevronRight />}
+    </button>
+  )
+  function reflect(reflection) {
+    const written = !!reflection.trim()
+    patch(written === !!day.reflection?.trim() ? { reflection } : { reflection, thanks: written })
+  }
+  return (
+    <section aria-label="Daily habits">
+      {row('wake', link(day.time ? `Up at ${clock(day.time)}` : `Target ${clock(plan.alarm)}`, () => open('wake')))}
+      {row('move', (name) => (
+        <>
+          <label className="what">
+            <strong>{name}</strong>
+            <Write value={day.activity} change={(activity) => patch({ activity })} placeholder="Write your workout" />
+          </label>
+          <label className="side minutes">
+            <input
+              type="number"
+              inputMode="numeric"
+              min="0"
+              aria-label="Workout minutes"
+              placeholder={plan.workout || '20'}
+              value={day.minutes || ''}
+              onChange={(e) => Number(e.target.value) >= 0 && patch({ minutes: e.target.value })}
+            />
+            min
+          </label>
+        </>
+      ))}
+      {row('tasks', (name) => (
+        <div className="what">
+          <strong>{name}</strong>
+          <small>
+            {priorities
+              ? day.tasks
+                ? 'Worked on today'
+                : 'Work on at least one today'
+              : finished || (future ? 'Unfinished ones carry over' : 'None finished')}
+          </small>
+          {priorities}
+        </div>
+      ))}
+      {row('food', (name) => (
+        <>
+          {link(`${day.water || 0} of ${plan.waterGoal || 64} oz water`, () => open('food'), false)(name)}
+          <button
+            className="side subtle"
+            aria-label="Add 8 oz of water"
+            disabled={future}
+            onClick={() => patch({ water: String(Number(day.water || 0) + 8) })}
+          >
+            + 8 oz
+          </button>
+        </>
+      ))}
+      {row('learn', link(chapter, read))}
+      {row('thanks', (name) => (
+        <label className="what">
+          <strong>{name}</strong>
+          <Write value={day.reflection} change={reflect} placeholder="Today I’m grateful for…" disabled={future} />
+        </label>
+      ))}
+      <div className="between links">
+        {!future && missed(day, plan).length > 0 && (
+          <button className="text-button" onClick={excuses}>
+            Talking yourself out of it?
+          </button>
+        )}
+        <button className="text-button" onClick={choose}>
+          Choose habits
+        </button>
+      </div>
     </section>
   )
 }
@@ -186,7 +271,10 @@ function App() {
   const [selected, select] = useState(null)
   const [tab, setTab] = useState('Today')
   const [sheet, show] = useState(null)
-  const { plan, days, weeks, bible } = data
+  // Recordings finish saving later, so notes build on the newest data and not on what was rendered.
+  const latest = useRef(data)
+  latest.current = data
+  const { plan, days, weeks, bible, priorities, notes } = data
   const current = plan.start ? (Date.parse(today) - Date.parse(plan.start)) / 86400000 : -1
   const index = selected ?? Math.min(30, Math.max(0, current))
   const week = Math.floor(index / 7)
@@ -194,7 +282,7 @@ function App() {
   const future = index > current
   // Habits missed yesterday that still aren't done today.
   const yesterday = index === current && days[current - 1]
-  const again = yesterday ? missed(yesterday).filter((h) => !day[h.id]) : []
+  const again = yesterday ? missed(yesterday, plan).filter((h) => !day[h.id]) : []
 
   useEffect(() => {
     const tick = () => setToday(localDate())
@@ -219,6 +307,7 @@ function App() {
   }, [initial])
 
   function save(next, restore = false) {
+    latest.current = next
     setData(next)
     if (initial.failed && error && !restore) return
     try {
@@ -233,14 +322,21 @@ function App() {
     save({ ...data, [section]: data[section].map((item, n) => (n === i ? { ...item, ...fields } : item)) })
   }
   function patchDay(fields) {
-    if ('tasks' in fields) {
-      const done = fields.tasks
-      fields = { ...fields, done1: done, done2: done, done3: done }
-    } else if ('done1' in fields || 'done2' in fields || 'done3' in fields) {
-      const next = { ...day, ...fields }
-      fields.tasks = !!(next.done1 && next.done2 && next.done3)
-    }
-    update('days', index, fields)
+    update('days', index, 'tasks' in fields ? { ...fields, auto: false } : fields)
+  }
+  // Finishing a priority checks off the habit for today. `auto` marks that, so undoing it only takes back its own check.
+  function finishPriority(i) {
+    const done = priorities[i].done ? '' : today
+    const next = priorities.map((p, n) => (n === i ? { ...p, done } : p))
+    const log = days[current]
+    let fields = {}
+    if (done && !log?.tasks) fields = { tasks: true, auto: true }
+    else if (log?.auto && !next.some((p) => p.done === today)) fields = { tasks: false, auto: false }
+    save({
+      ...data,
+      priorities: next,
+      days: days.map((d, n) => (n === current ? { ...d, ...fields } : d)),
+    })
   }
   const patchWeek = (i, fields) => update('weeks', i, fields)
   function navigate(tab, day = null) {
@@ -263,6 +359,23 @@ function App() {
     } else if (log?.chapter === title) fields = { learn: false, chapter: '' }
     save({ ...data, bible: next, days: days.map((d, i) => (i === current ? { ...d, ...fields } : d)) })
   }
+  function changeNote(key, quote, edit) {
+    const { notes } = latest.current
+    const old = notes[key] || { text: '', saved: false, voices: [], quote }
+    const note = { ...old, ...edit(old) }
+    const next = { ...notes, [key]: note }
+    if (!note.text.trim() && !note.saved && !note.voices.length) delete next[key]
+    save({ ...latest.current, notes: next })
+  }
+  async function addVoice(key, quote, blob, seconds) {
+    const id = String(Date.now())
+    await putVoice(id, blob)
+    changeNote(key, quote, (note) => ({ voices: [...note.voices, { id, seconds, date: localDate() }] }))
+  }
+  function removeVoice(key, quote, id) {
+    changeNote(key, quote, (note) => ({ voices: note.voices.filter((voice) => voice.id !== id) }))
+    deleteVoice(id).catch(() => {})
+  }
   function start() {
     const today = localDate()
     // A chapter read earlier today counts toward Day 1.
@@ -275,13 +388,31 @@ function App() {
     navigate('Today')
   }
   function startOver() {
-    if (!confirm('Start over? This clears your habit logs, challenges and weekly reviews. Your plan and Bible reading stay.'))
+    if (!confirm('Start over? This clears your habit logs, workouts, challenges and weekly reviews. Your priorities, goals, notes and Bible reading stay.'))
       return
     const { days, weeks } = fresh()
     save({ ...data, plan: { ...plan, start: '' }, days, weeks })
     navigate('Today')
   }
   const close = () => show(null)
+  const total = shownHabits(plan).length
+  const count = score(day, plan)
+  const openHabit = habits.find((h) => h.id === sheet?.habit)
+  const live = selected === null || index === current
+  const finished = [
+    ...priorities.filter((p) => plan.start && p.done === shift(plan.start, index)).map((p) => p.text),
+    ...[1, 2, 3].filter((i) => day['done' + i] && day['task' + i]).map((i) => day['task' + i]),
+  ]
+  // After Day 31 the last day stays on screen, so its chapter isn't today's.
+  const lastRead =
+    live && bible.date === today ? locate(bible.read - 1).title : (!live || index === current) && day.chapter
+  const chapter = lastRead
+    ? `Read ${lastRead}`
+    : !live
+      ? 'Read, journal or practice a skill'
+      : bible.read < chapterCount
+        ? `Today’s chapter: ${locate(bible.read).title}`
+        : 'You’ve read the whole Bible'
   const challengeCard = (i) => (
     <ChallengeCard key={i} week={i} completed={weeks[i].complete} open={() => show({ challenge: i })} />
   )
@@ -314,11 +445,11 @@ function App() {
         {error && <p role="alert">Device storage unavailable. Export a backup in Settings before closing.</p>}
         {tab === 'Today' ? (
           <>
-            <Scene count={score(day)}>
+            <Scene count={(count / total) * 6}>
               <p className="date">{plan.start ? format(shift(plan.start, index), true) : 'Not started yet'}</p>
               <h1>Day {index + 1}</h1>
               <p className="counter" aria-live="polite">
-                {!plan.start ? 'Ready when you are' : score(day) === 6 ? 'All six done' : `${score(day)} of 6 done`}
+                {!plan.start ? 'Ready when you are' : count === total ? 'All done' : `${count} of ${total} done`}
               </p>
               <div className="pager" hidden={!plan.start}>
                 <button aria-label="Previous day" disabled={!index} onClick={() => select(index - 1)}>
@@ -351,7 +482,9 @@ function App() {
                         ? 'Plan ahead. Check in on the day.'
                         : 'Viewing a past day.'}
                 </span>
-                {current < 0 || current > 30 ? (
+                {current > 30 ? (
+                  <button onClick={() => show('reflection')}>My reflection</button>
+                ) : current < 0 ? (
                   <button onClick={() => navigate('My plan')}>My plan</button>
                 ) : (
                   <button onClick={() => select(null)}>Back to today</button>
@@ -362,7 +495,7 @@ function App() {
               <button className="notice recover" onClick={() => show({ recover: current - 1 })}>
                 <span>
                   <strong>Don’t miss two</strong>
-                  Missed yesterday: {listHabits(again)}.{yesterday.fix && ` Today’s change: ${yesterday.fix}`}
+                  Missed yesterday: {listHabits(again, plan)}.{yesterday.fix && ` Today’s change: ${yesterday.fix}`}
                 </span>
                 <ChevronRight />
               </button>
@@ -373,7 +506,21 @@ function App() {
                 plan={plan}
                 patch={patchDay}
                 open={(habit) => show({ habit })}
+                read={() => navigate('Reading')}
+                chapter={chapter}
+                priorities={
+                  live && (
+                    <Priorities
+                      items={priorities}
+                      today={today}
+                      change={(priorities) => save({ ...data, priorities })}
+                      finish={finishPriority}
+                    />
+                  )
+                }
+                finished={finished.length > 0 && `Finished: ${finished.join(', ')}`}
                 excuses={() => show('excuses')}
+                choose={() => show('habits')}
                 future={future}
               />
               <aside>
@@ -384,7 +531,7 @@ function App() {
                     <p className="kicker">Final stretch</p>
                     <h2>What will you keep?</h2>
                     <p>Finish your last three days and choose what you’ll carry into Day 32.</p>
-                    <button className="cta" onClick={() => navigate('My plan')}>
+                    <button className="cta" onClick={() => show('reflection')}>
                       My reflection
                     </button>
                   </section>
@@ -394,7 +541,15 @@ function App() {
             </div>
           </>
         ) : tab === 'Reading' ? (
-          <Reading bible={bible} today={today} change={changeReading} />
+          <Reading
+            bible={bible}
+            today={today}
+            change={changeReading}
+            notes={notes}
+            changeNote={changeNote}
+            addVoice={addVoice}
+            removeVoice={removeVoice}
+          />
         ) : (
           <>
             <div className="page-heading">
@@ -423,10 +578,10 @@ function App() {
             {tab === 'My plan' && (
               <Plan
                 plan={plan}
+                days={days}
+                current={current}
                 change={changePlan}
-                start={start}
-                startOver={startOver}
-                excuses={() => show('excuses')}
+                write={(i, fields) => update('days', i, fields)}
               />
             )}
           </>
@@ -440,7 +595,8 @@ function App() {
               save(next, true)
               navigate('Today')
             }}
-            plan={() => navigate('My plan')}
+            change={changePlan}
+            startOver={startOver}
           />
         </Sheet>
       )}
@@ -469,20 +625,38 @@ function App() {
           <Excuses plan={plan} change={changePlan} />
         </Sheet>
       )}
+      {sheet === 'habits' && (
+        <Sheet title="Choose habits" close={close}>
+          <ChooseHabits plan={plan} change={changePlan} />
+        </Sheet>
+      )}
+      {sheet === 'reflection' && (
+        <Sheet title="What will you keep?" close={close}>
+          <Reflection plan={plan} change={changePlan} />
+        </Sheet>
+      )}
       {sheet?.recover != null && (
         <Sheet title="Don’t miss two" close={close}>
           <Recovery
             i={sheet.recover}
             day={days[sheet.recover]}
+            plan={plan}
             patch={(fields) => update('days', sheet.recover, fields)}
             visit={() => navigate('Today', sheet.recover)}
             excuses={() => show('excuses')}
           />
         </Sheet>
       )}
-      {sheet?.habit != null && (
-        <Sheet title={habits[sheet.habit].name} close={close}>
-          <HabitLog habit={habits[sheet.habit]} day={day} plan={plan} patch={patchDay} future={future} />
+      {openHabit && (
+        <Sheet title={openHabit.name} close={close}>
+          <HabitLog
+            habit={openHabit}
+            day={day}
+            plan={plan}
+            change={changePlan}
+            patch={patchDay}
+            future={future}
+          />
         </Sheet>
       )}
       {sheet?.challenge != null && (

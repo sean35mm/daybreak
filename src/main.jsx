@@ -19,13 +19,16 @@ import {
   clock,
   dayLabel,
   format,
+  formatWorkout,
   fresh,
   habits,
   listHabits,
   localDate,
   missed,
+  nextWorkout,
   pad,
   parseBackup,
+  rotatingWorkouts,
   score,
   shift,
   shownHabits,
@@ -42,6 +45,7 @@ import {
   Progress,
   Recovery,
   Reflection,
+  WorkoutPicker,
   Write,
 } from './journal'
 import { Reading } from './reading'
@@ -151,7 +155,23 @@ function Priorities({ items, today, change, finish }) {
   )
 }
 
-function HabitList({ day, plan, patch, open, read, chapter, priorities, finished, excuses, choose, future }) {
+function HabitList({
+  day,
+  plan,
+  patch,
+  open,
+  read,
+  chapter,
+  priorities,
+  finished,
+  excuses,
+  choose,
+  upNext,
+  hasQueue,
+  useNext,
+  pickWorkout,
+  future,
+}) {
   const row = (id, content) => {
     if (plan['hide-' + id]) return null
     const { name } = habits.find((h) => h.id === id)
@@ -188,24 +208,47 @@ function HabitList({ day, plan, patch, open, read, chapter, priorities, finished
     <section aria-label="Daily habits">
       {row('wake', link(day.time ? `Up at ${clock(day.time)}` : `Target ${clock(plan.alarm)}`, () => open('wake')))}
       {row('move', (name) => (
-        <>
-          <label className="what">
+        <div className="what">
+          <div className="between exercise-head">
             <strong>{name}</strong>
-            <Write value={day.activity} change={(activity) => patch({ activity })} placeholder="Write your workout" />
-          </label>
-          <label className="side minutes">
-            <input
-              type="number"
-              inputMode="numeric"
-              min="0"
-              aria-label="Workout minutes"
-              placeholder={plan.workout || '20'}
-              value={day.minutes || ''}
-              onChange={(e) => Number(e.target.value) >= 0 && patch({ minutes: e.target.value })}
-            />
-            min
-          </label>
-        </>
+            <label className="minutes">
+              <input
+                type="number"
+                inputMode="numeric"
+                min="0"
+                aria-label="Workout minutes"
+                placeholder={plan.workout || '20'}
+                value={day.minutes || ''}
+                onChange={(e) => Number(e.target.value) >= 0 && patch({ minutes: e.target.value })}
+              />
+              min
+            </label>
+          </div>
+          <Write
+            value={day.activity}
+            change={(activity) => patch(activity.trim() ? { activity } : { activity, queued: '' })}
+            placeholder="Write your workout"
+            aria-label="Workout"
+          />
+          {hasQueue && !day.move && (
+            day.activity?.trim() ? (
+              <button className="text-button swap" onClick={pickWorkout}>
+                Swap workout
+              </button>
+            ) : (
+              <div className="quick">
+                {upNext && (
+                  <button className="subtle" onClick={useNext}>
+                    Use {upNext.name}
+                  </button>
+                )}
+                <button className="subtle" onClick={pickWorkout}>
+                  {upNext ? 'Other' : 'Pick workout'}
+                </button>
+              </div>
+            )
+          )}
+        </div>
       ))}
       {row('tasks', (name) => (
         <div className="what">
@@ -274,7 +317,8 @@ function App() {
   // Recordings finish saving later, so notes build on the newest data and not on what was rendered.
   const latest = useRef(data)
   latest.current = data
-  const { plan, days, weeks, bible, priorities, notes } = data
+  const { plan, days, weeks, bible, priorities, notes, workouts } = data
+  const upNext = nextWorkout(workouts)
   const current = plan.start ? (Date.parse(today) - Date.parse(plan.start)) / 86400000 : -1
   const index = selected ?? Math.min(30, Math.max(0, current))
   const week = Math.floor(index / 7)
@@ -322,7 +366,41 @@ function App() {
     save({ ...data, [section]: data[section].map((item, n) => (n === i ? { ...item, ...fields } : item)) })
   }
   function patchDay(fields) {
-    update('days', index, 'tasks' in fields ? { ...fields, auto: false } : fields)
+    let nextWorkouts = workouts
+    let extra = 'tasks' in fields ? { auto: false } : {}
+    if ('move' in fields) {
+      const rot = rotatingWorkouts(workouts)
+      const currentNext = rot.length ? workouts.next % rot.length : 0
+      if (fields.move && rot.length && !day.advanced && day.queued === String(currentNext)) {
+        nextWorkouts = { ...workouts, next: (currentNext + 1) % rot.length }
+        extra = { ...extra, advanced: true }
+      } else if (!fields.move && day.advanced && rot.length) {
+        const prev = Number(day.queued)
+        if (Number.isInteger(prev) && prev >= 0 && prev < rot.length) {
+          nextWorkouts = { ...workouts, next: prev }
+        }
+        extra = { ...extra, advanced: false }
+      }
+    }
+    save({
+      ...data,
+      workouts: nextWorkouts,
+      days: days.map((item, n) => (n === index ? { ...item, ...fields, ...extra } : item)),
+    })
+  }
+  function useWorkout(workout, rotIndex = -1) {
+    const text = formatWorkout(workout)
+    const currentText = day.activity?.trim()
+    const isTemplate = workouts.list.some((item) => formatWorkout(item) === currentText)
+    if (currentText && !isTemplate && currentText !== text) {
+      if (!confirm(`Replace this workout with ${workout.name || 'this workout'}?`)) return
+    }
+    update('days', index, {
+      activity: text,
+      queued: workout.rotate && rotIndex >= 0 ? String(rotIndex) : '',
+      advanced: false,
+    })
+    show(null)
   }
   // Finishing a priority checks off the habit for today. `auto` marks that, so undoing it only takes back its own check.
   function finishPriority(i) {
@@ -388,7 +466,7 @@ function App() {
     navigate('Today')
   }
   function startOver() {
-    if (!confirm('Start over? This clears your habit logs, workouts, challenges and weekly reviews. Your priorities, goals, notes and Bible reading stay.'))
+    if (!confirm('Start over? This clears your daily logs, challenges and weekly reviews. Your workout queue, priorities, goals, notes and Bible reading stay.'))
       return
     const { days, weeks } = fresh()
     save({ ...data, plan: { ...plan, start: '' }, days, weeks })
@@ -521,6 +599,10 @@ function App() {
                 finished={finished.length > 0 && `Finished: ${finished.join(', ')}`}
                 excuses={() => show('excuses')}
                 choose={() => show('habits')}
+                upNext={upNext}
+                hasQueue={workouts.list.length > 0}
+                useNext={() => upNext && useWorkout(upNext, upNext.index)}
+                pickWorkout={() => show('workout')}
                 future={future}
               />
               <aside>
@@ -580,8 +662,10 @@ function App() {
                 plan={plan}
                 days={days}
                 current={current}
+                workouts={workouts}
                 change={changePlan}
                 write={(i, fields) => update('days', i, fields)}
+                changeWorkouts={(next) => save({ ...data, workouts: next })}
               />
             )}
           </>
@@ -623,6 +707,15 @@ function App() {
       {sheet === 'excuses' && (
         <Sheet title="Answer the excuse" close={close}>
           <Excuses plan={plan} change={changePlan} />
+        </Sheet>
+      )}
+      {sheet === 'workout' && (
+        <Sheet title="Pick a workout" close={close}>
+          <WorkoutPicker
+            workouts={workouts}
+            pick={(w) => useWorkout(w, w.rotIndex)}
+            edit={() => navigate('My plan')}
+          />
         </Sheet>
       )}
       {sheet === 'habits' && (

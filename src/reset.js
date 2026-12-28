@@ -113,6 +113,84 @@ export function listHabits(items, plan) {
 }
 export const storageKey = 'daybreak.v1'
 
+export function defaultWorkouts() {
+  return {
+    next: 0,
+    list: [
+      {
+        name: 'Day A · Strength & Pull',
+        rotate: true,
+        text: [
+          'Warm-up: McGill Big 3 (6×8s holds) + 5 min backward sled drag',
+          'Heavy sled push: 4–6 turf lengths',
+          'DB Bulgarian split squat: 3–4×8/leg',
+          'Weighted pull-ups or TRX inverted rows: 4×6–10',
+          'Incline DB press: 3–4×8–10',
+          'Heavy suitcase carry: 3×40 yd/side',
+        ].join('\n'),
+      },
+      {
+        name: 'Day B · Hard Engine',
+        rotate: true,
+        text: [
+          'Warm-up: McGill Big 3 + 5 min easy bike or sled drag',
+          '4–6 rounds (25–30 min, stay braced):',
+          '• 90s hard assault bike or steep incline walk',
+          '• Heavy turf sled push + backward drag',
+          '• 12 goblet squats or walking lunges',
+          '• 30s tall battle ropes (or 4–5 crisp TireFlip 180 reps)',
+        ].join('\n'),
+      },
+      {
+        name: 'Day C · Posterior & Tire',
+        rotate: true,
+        text: [
+          'Warm-up: McGill Big 3 + 5 min backward sled drag',
+          'TireFlip 180 (base weight, chest on tread, arms straight): 4×4–5 crisp reps, 90s rest',
+          'Hip thrust (barbell or machine): 4×8–10',
+          'Single-leg RDL: 3×8/leg',
+          'Chest-supported row: 4×8–10',
+          'Half-kneeling landmine press: 3×8–10/arm',
+          'Light ATG split squat 2–3×8/leg + cable Pallof press 3×10/side',
+        ].join('\n'),
+      },
+      {
+        name: 'Home 40 lb KB',
+        rotate: false,
+        text: [
+          'Warm-up: McGill Big 3 (6×8s holds)',
+          '4 rounds (30 min):',
+          '• 10 goblet squats',
+          '• 8/leg reverse lunges or split squats',
+          '• 8/leg single-leg RDLs',
+          '• 8/arm half-kneeling KB press',
+          '• 10/arm supported single-arm KB row',
+          '• 45s/side suitcase or bottoms-up KB carry',
+        ].join('\n'),
+      },
+      {
+        name: 'Zone 2 Base',
+        rotate: false,
+        text: [
+          '35–60 min easy conversational pace (full sentences)',
+          'Brisk walk with arm swing, steep incline treadmill walk, easy bike or pain-free jog',
+        ].join('\n'),
+      },
+    ],
+  }
+}
+
+export const rotatingWorkouts = (workouts) => workouts.list.filter((w) => w.rotate)
+
+export function nextWorkout(workouts) {
+  const list = rotatingWorkouts(workouts)
+  if (!list.length) return null
+  const index = workouts.next % list.length
+  return { ...list[index], index }
+}
+
+export const formatWorkout = (w) => [w.name.trim(), w.text.trim()].filter(Boolean).join('\n')
+
 export function fresh() {
   return {
     version: 1,
@@ -122,6 +200,7 @@ export function fresh() {
     bible: { read: 0, date: '' },
     priorities: [],
     notes: {},
+    workouts: defaultWorkouts(),
   }
 }
 
@@ -172,6 +251,26 @@ function validNote([key, note]) {
   )
 }
 
+function validWorkouts(w) {
+  return (
+    w &&
+    typeof w === 'object' &&
+    !Array.isArray(w) &&
+    Number.isInteger(w.next) &&
+    w.next >= 0 &&
+    Array.isArray(w.list) &&
+    w.list.every(
+      (item) =>
+        item &&
+        typeof item === 'object' &&
+        !Array.isArray(item) &&
+        typeof item.name === 'string' &&
+        typeof item.text === 'string' &&
+        typeof item.rotate === 'boolean',
+    )
+  )
+}
+
 export function parseBackup(text) {
   const data = JSON.parse(text)
   const record = (obj) =>
@@ -197,11 +296,13 @@ export function parseBackup(text) {
     (data.priorities &&
       (!Array.isArray(data.priorities) ||
         !data.priorities.every((p) => record(p) && typeof p.text === 'string' && typeof p.done === 'string'))) ||
-    (data.notes && !Object.entries(data.notes).every(validNote))
+    (data.notes && !Object.entries(data.notes).every(validNote)) ||
+    (data.workouts && !validWorkouts(data.workouts))
   ) {
     throw new Error('Invalid Daybreak backup')
   }
   data.notes ??= {}
+  data.workouts ??= defaultWorkouts()
   if (data.priorities) return data
   if (data.bible) return simplify(data)
   // Older versions made install day Day 1. If nothing was logged, wait for Start Day 1 instead.

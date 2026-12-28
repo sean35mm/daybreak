@@ -1,19 +1,22 @@
 import React, { useRef, useState } from 'react'
-import { Check, Download, Upload } from 'lucide-react'
+import { Check, ChevronRight, Download, Plus, Upload } from 'lucide-react'
 import {
   challenges,
   clock,
   dayLabel,
+  defaultWorkouts,
   habits,
   listHabits,
   localDate,
   missed,
   pad,
   parseBackup,
+  rotatingWorkouts,
   score,
   shift,
   shownHabits,
 } from './reset'
+import { Sheet } from './sheet'
 import { packVoices, unpackVoices } from './voice'
 
 function fieldFor(record, patch) {
@@ -400,46 +403,238 @@ export function Progress({ data, current, week, patch, visit }) {
   )
 }
 
-export function Plan({ plan, days, current, change, write }) {
+function queueGroups(workouts) {
+  let rot = 0
+  const rotation = []
+  const backups = []
+  workouts.list.forEach((item, i) => {
+    if (item.rotate) rotation.push({ ...item, i, rotIndex: rot++ })
+    else backups.push({ ...item, i, rotIndex: -1 })
+  })
+  const active = rotation.length ? workouts.next % rotation.length : 0
+  return { rotation, backups, active }
+}
+
+function previewWorkout(text) {
+  const lines = text
+    .split('\n')
+    .map((l) => l.replace(/^[•-]\s*/, '').replace(/:$/, '').trim())
+    .filter(Boolean)
+  const main = lines.length > 1 && /^warm-?up\b/i.test(lines[0]) ? lines.slice(1) : lines
+  return main.slice(0, 3).join(' · ')
+}
+
+export function WorkoutPicker({ workouts, pick, edit }) {
+  const { rotation, backups, active } = queueGroups(workouts)
+  const item = (w) => (
+    <button key={w.i} onClick={() => pick(w)}>
+      <span className="between">
+        <strong>{w.name || 'Untitled workout'}</strong>
+        {w.rotIndex === active && <em className="badge">Up next</em>}
+      </span>
+      {w.text && <small>{previewWorkout(w.text)}</small>}
+    </button>
+  )
+  return (
+    <>
+      {rotation.length > 0 && (
+        <div className="queue-pick">
+          <h3>Rotation</h3>
+          {rotation.map(item)}
+        </div>
+      )}
+      {backups.length > 0 && (
+        <div className="queue-pick">
+          <h3>Backups</h3>
+          <small>Won’t change what’s up next.</small>
+          {backups.map(item)}
+        </div>
+      )}
+      <button className="text-button" onClick={edit}>
+        Edit workout queue
+      </button>
+    </>
+  )
+}
+
+function WorkoutEditor({ item, isNext, change, setNext, remove }) {
+  return (
+    <>
+      <label>
+        Name
+        <input
+          type="text"
+          placeholder="Day D · Mobility & Core"
+          value={item.name}
+          onChange={(e) => change({ ...item, name: e.target.value })}
+        />
+      </label>
+      <label>
+        Workout
+        <textarea
+          rows="7"
+          placeholder="Exercises, sets and reps…"
+          value={item.text}
+          onChange={(e) => change({ ...item, text: e.target.value })}
+        />
+      </label>
+      <label className="mark">
+        <input
+          type="checkbox"
+          checked={item.rotate}
+          onChange={(e) => change({ ...item, rotate: e.target.checked })}
+        />
+        In main rotation
+      </label>
+      <small>Turn off to keep it as an anytime backup that won’t change what’s up next.</small>
+      {setNext && item.rotate && !isNext && (
+        <button className="subtle" onClick={setNext}>
+          Set as up next
+        </button>
+      )}
+      {remove && (
+        <button className="text-button" onClick={remove}>
+          Delete workout
+        </button>
+      )}
+    </>
+  )
+}
+
+export function Plan({ plan, days, current, workouts, change, write, changeWorkouts }) {
   const [all, showAll] = useState(false)
+  const [editing, edit] = useState(null)
+  const [draft, setDraft] = useState({ name: '', text: '', rotate: true })
   const field = fieldFor(plan, change)
   const first = Math.max(0, current)
   const ahead = days.map((day, i) => ({ day, i })).slice(first, all ? 31 : first + 7)
+  const { rotation, backups, active } = queueGroups(workouts)
+
   function name(i) {
     if (!plan.start) return `Day ${i + 1}`
     if (i === current) return 'Today'
     if (i === current + 1) return 'Tomorrow'
     return new Date(shift(plan.start, i)).toLocaleDateString('en-US', { timeZone: 'UTC', weekday: 'long' })
   }
+
+  function nextAfter(nextList, editedIndex, updated) {
+    const currentItem = rotation[active]
+    const nextRot = nextList.filter((w) => w.rotate)
+    if (!nextRot.length) return 0
+    if (currentItem) {
+      const target = currentItem.i === editedIndex ? (updated?.rotate ? updated : null) : workouts.list[currentItem.i]
+      const kept = target ? nextRot.indexOf(target) : -1
+      if (kept >= 0) return kept
+    }
+    return active % nextRot.length
+  }
+
+  function saveItem(i, updated) {
+    const nextList = workouts.list.map((w, n) => (n === i ? updated : w))
+    changeWorkouts({ next: nextAfter(nextList, i, updated), list: nextList })
+  }
+
+  function saveDraft(updated) {
+    setDraft(updated)
+    if (updated.name.trim() || updated.text.trim()) {
+      const nextList = [...workouts.list, updated]
+      changeWorkouts({ next: nextAfter(nextList, -1, null), list: nextList })
+      edit(nextList.length - 1)
+    }
+  }
+
+  function deleteItem(i) {
+    if (!confirm('Delete this workout from your queue?')) return
+    const nextList = workouts.list.filter((_, n) => n !== i)
+    changeWorkouts({ next: nextAfter(nextList, i, null), list: nextList })
+    edit(null)
+  }
+
+  function resetQueue() {
+    if (!confirm('Reset your workout queue to the Crunch + Home 40 lb KB plan?')) return
+    changeWorkouts(defaultWorkouts())
+  }
+
+  const editingItem = typeof editing === 'number' ? workouts.list[editing] : null
+  const editingRot = editingItem?.rotate ? rotatingWorkouts(workouts).indexOf(editingItem) : -1
+
+  const queueRow = (w) => (
+    <button key={w.i} className="queue-row" onClick={() => edit(w.i)}>
+      <span>
+        <span className="queue-title">
+          <strong>{w.name || 'Untitled workout'}</strong>
+          {w.rotIndex === active && <em className="badge">Up next</em>}
+        </span>
+        {w.text && <small>{previewWorkout(w.text)}</small>}
+      </span>
+      <ChevronRight />
+    </button>
+  )
+
   return (
     <div className="columns">
-      <section>
-        <h2>Workouts</h2>
-        <p>{ahead.length ? 'Write as much or as little as you like. Each one shows up on its day.' : 'Your 31 days are done.'}</p>
-        <div className="ahead">
-          {ahead.map(({ day, i }) => (
-            <label key={i}>
-              <span>
-                {name(i)} {day.move && <Check aria-label="Done" />}
-                {plan.start && <small>{dayLabel(plan.start, i)}</small>}
-              </span>
-              <Write value={day.activity} change={(activity) => write(i, { activity })} placeholder="Add a workout" />
-            </label>
-          ))}
+      <section className="plan-main">
+        <div className="plan-section">
+          <h2>Workout queue</h2>
+          <p>Rotates in order as you check off Exercise. Backups won’t change what’s up next.</p>
+          {rotation.length > 0 && <div className="queue">{rotation.map(queueRow)}</div>}
+          {backups.length > 0 && (
+            <>
+              <h3 className="queue-sub">Backups</h3>
+              <div className="queue">{backups.map(queueRow)}</div>
+            </>
+          )}
+          <div className="between links">
+            <button
+              className="subtle add-workout"
+              onClick={() => {
+                setDraft({ name: '', text: '', rotate: true })
+                edit('new')
+              }}
+            >
+              <Plus /> Add workout
+            </button>
+            <button className="text-button" onClick={resetQueue}>
+              Reset defaults
+            </button>
+          </div>
+          <details>
+            <summary>Back-safe form notes</summary>
+            <p>
+              <strong>24-hour check:</strong> if a movement increases back pain or sends pain down your leg during or
+              the next day, drop the load or swap it out.
+            </p>
+            <p>
+              <strong>McGill Big 3:</strong> 6 reps of 8-second holds each for curl-ups (hands under your lower back),
+              side planks and bird-dogs before you load up.
+            </p>
+            <p>
+              <strong>TireFlip 180:</strong> start at base weight with no extra plates, press your chest into the tread,
+              keep arms straight like hooks and drive forward through your legs. Stop before form rounds.
+            </p>
+          </details>
         </div>
-        {!all && first + 7 < 31 && (
-          <button className="text-button" onClick={() => showAll(true)}>
-            Show all days
-          </button>
-        )}
-        <details>
-          <summary>Need a no-equipment workout?</summary>
-          <p>
-            Try a 5-minute easy walk, 10 minutes at a brisk pace and 5 minutes easy. Or alternate comfortable
-            rounds of chair squats, wall push-ups and marching in place. Rest as needed. If you’re sick or hurt,
-            prioritize recovery.
-          </p>
-        </details>
+
+        <div className="plan-section">
+          <h2>Schedule ahead</h2>
+          <p>{ahead.length ? 'Write as much or as little as you like. Each one shows up on its day.' : 'Your 31 days are done.'}</p>
+          <div className="ahead">
+            {ahead.map(({ day, i }) => (
+              <label key={i}>
+                <span>
+                  {name(i)} {day.move && <Check aria-label="Done" />}
+                  {plan.start && <small>{dayLabel(plan.start, i)}</small>}
+                </span>
+                <Write value={day.activity} change={(activity) => write(i, { activity })} placeholder="Add a workout" />
+              </label>
+            ))}
+          </div>
+          {!all && first + 7 < 31 && (
+            <button className="text-button" onClick={() => showAll(true)}>
+              Show all days
+            </button>
+          )}
+        </div>
       </section>
       <aside>
         <section className="card stack goals">
@@ -450,6 +645,24 @@ export function Plan({ plan, days, current, change, write }) {
         </section>
         <section className="debrief">{field('notes', 'Notes', 'note', 'Anything you want to remember')}</section>
       </aside>
+      {(editing === 'new' || editingItem) && (
+        <Sheet title={editing === 'new' ? 'New workout' : editingItem.name || 'Edit workout'} close={() => edit(null)}>
+          <WorkoutEditor
+            item={editing === 'new' ? draft : editingItem}
+            isNext={editingRot === active}
+            change={(updated) => (editing === 'new' ? saveDraft(updated) : saveItem(editing, updated))}
+            setNext={
+              editingItem
+                ? () => {
+                    changeWorkouts({ ...workouts, next: editingRot })
+                    edit(null)
+                  }
+                : null
+            }
+            remove={editingItem ? () => deleteItem(editing) : null}
+          />
+        </Sheet>
+      )}
     </div>
   )
 }

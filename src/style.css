@@ -173,6 +173,10 @@ button.what > span { min-width: 0 }
 .minutes { display: flex; align-items: center; gap: 6px; color: var(--muted) }
 .minutes input:not([type=checkbox]) { width: 54px; min-height: 44px; padding: 0 4px; margin: 0; text-align: center; color: var(--fg); appearance: textfield }
 .minutes input::-webkit-inner-spin-button { display: none }
+.exercise-head { min-height: 44px }
+.quick { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px }
+.quick .subtle { min-height: 38px; padding: 6px 14px; font-size: 14px; font-weight: 500; text-align: left }
+.swap { min-height: 34px; margin-top: 2px; font-size: 13px; font-weight: 500; color: var(--muted) }
 
 /* The hidden copy of the text sets the height, so the field grows as it's written in. */
 .write { display: grid; min-width: 0; font-size: 16px; font-weight: 400; line-height: 1.4 }
@@ -193,6 +197,36 @@ button.what > span { min-width: 0 }
 .remove { width: 44px; height: 44px; flex-shrink: 0; color: var(--muted); visibility: hidden }
 .remove svg { width: 17px }
 .priority:focus-within .remove { visibility: visible }
+
+.plan-main { display: grid; gap: 36px; min-width: 0 }
+.plan-section > p { margin-top: 4px }
+.plan-section details { margin-top: 10px }
+.queue { margin-top: 10px }
+.queue-sub { margin-top: 18px; font-size: 14px; color: var(--muted) }
+.queue-row {
+  width: 100%; justify-content: space-between; text-align: left; font-weight: 400; padding: 13px 0;
+  border-bottom: 1px solid var(--line);
+}
+.queue-row > span { flex: 1; min-width: 0 }
+.queue-row > svg { color: var(--muted); margin-right: 2px }
+.queue-row small, .queue-pick button small {
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; margin-top: 3px;
+}
+.queue-title { display: flex; flex-wrap: wrap; align-items: center; gap: 8px }
+.queue-title strong, .queue-pick strong { font-size: 16px }
+.badge {
+  font-style: normal; font-size: 12px; font-weight: 600; color: #000; background: var(--fg);
+  padding: 2px 9px; border-radius: 99px; flex-shrink: 0;
+}
+.add-workout { min-height: 42px; padding: 0 16px; font-size: 14px }
+.add-workout svg { width: 17px }
+.queue-pick { display: flex; flex-direction: column; gap: 8px }
+.queue-pick h3 { font-size: 14px; color: var(--muted) }
+.queue-pick button {
+  display: flex; flex-direction: column; align-items: stretch; gap: 3px; text-align: left; font-weight: 400;
+  padding: 13px 15px; border-radius: 16px; background: var(--raised);
+}
+.queue-pick button small { margin-top: 0 }
 
 .ahead { margin: 10px 0 6px }
 .ahead label { display: flex; gap: 14px; padding: 11px 0; border-bottom: 1px solid var(--line) }
@@ -291,10 +325,10 @@ body:has(dialog[open]) { overflow: hidden }
 .sheet .label { font-size: 14px; color: var(--muted) }
 
 @media (hover: hover) {
-  nav button:hover, .remove:hover { color: var(--fg) }
+  nav button:hover, .remove:hover, .queue-row:hover > svg, .swap:hover { color: var(--fg) }
   .round:hover, .suns button:hover { background: var(--raised) }
   :is(.toggle, .box):enabled:hover i { border-color: var(--fg) }
-  .cta:hover, .subtle:hover, .calendar button:not(.active):hover { background: #36332e }
+  .cta:hover, .subtle:hover, .queue-pick button:hover, .calendar button:not(.active):hover { background: #36332e }
   .complete .cta:hover { background: #a42b18 }
   .primary:hover { background: #fff }
 }
